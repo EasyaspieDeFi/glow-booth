@@ -1,0 +1,35 @@
+#!/bin/sh
+# Blocks commits that would put photos, videos, personal data or secrets on GitHub.
+# Enabled with: git config core.hooksPath .githooks
+fail=0
+list=$(mktemp)
+git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR > "$list"
+
+# Read line by line so file names with spaces (like "Photo 2026-10-05.jpg") are checked whole.
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in
+    src/*|native/*|.githooks/*|.gitignore|.gitattributes|package.json|package-lock.json|README.md) ;;
+    *) echo "BLOCKED: $f is outside the allowed source folders (src/, native/)"; fail=1 ;;
+  esac
+  lower=$(printf '%s' "$f" | tr 'A-Z' 'a-z')
+  case "$lower" in
+    *.jpg|*.jpeg|*.png|*.gif|*.webp|*.heic|*.heif|*.bmp|*.tif|*.tiff|*.raw|*.arw|*.cr2|*.dng|\
+    *.mp4|*.mov|*.m4v|*.webm|*.mkv|*.avi|*.mts|*.m2ts|*.360|*.lrv|*.thm|\
+    *.mp3|*.m4a|*.aac|*.wav|*.flac|*.ogg|*.opus|*.exe|*.dll|*.zip|*.7z|\
+    *settings.json|*stream-keys.json|*.env|*.key|*.pem|*.pfx|*.p12)
+      echo "BLOCKED: $f looks like media, personal data or a key file"; fail=1 ;;
+  esac
+  size=$(git cat-file -s ":$f" 2>/dev/null || echo 0)
+  if [ "$size" -gt 1000000 ]; then echo "BLOCKED: $f is larger than 1 MB"; fail=1; fi
+  if git show ":$f" | grep -qaIE '(-----BEGIN [A-Z ]*PRIVATE KEY|gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,}|AKIA[0-9A-Z]{16}|sk_live_[0-9a-zA-Z]{20,}|xox[baprs]-[0-9A-Za-z-]{10,}|live_[0-9]{6,}_[A-Za-z0-9]{20,}|AIza[0-9A-Za-z_-]{35})'; then
+    echo "BLOCKED: $f contains something that looks like a secret key or token"; fail=1
+  fi
+done < "$list"
+rm -f "$list"
+
+if [ $fail -ne 0 ]; then
+  echo "Commit stopped so no photos, personal data or keys reach GitHub."
+  exit 1
+fi
+exit 0

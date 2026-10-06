@@ -1,0 +1,16 @@
+{
+  "name": "home-photo-booth",
+  "productName": "Glow Booth",
+  "version": "1.4.0",
+  "description": "Photo Booth style camera app with filters and Bluetooth clicker support",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "pack:win": "electron-packager . GlowBooth --platform=win32 --arch=x64 --out=dist --overwrite --ignore=^/dist"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^38.0.0",
+    "@electron/packager": "^18.3.0"
+  }
+}

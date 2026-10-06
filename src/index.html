@@ -1,0 +1,437 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' file: blob: data: http://10.5.5.9; media-src 'self' file: blob: mediastream:; style-src 'self' 'unsafe-inline'">
+  <title>Glow Booth</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="app">
+    <main id="stage">
+      <div id="viewport">
+        <canvas id="view"></canvas>
+        <div id="mainCamTag" class="hidden">Cam 1</div>
+        <div id="camStrip" class="hidden"></div>
+        <canvas id="program"></canvas>
+        <div id="liveBadge" class="hidden"><span class="dot"></span><b id="liveTime">LIVE</b><span id="liveStatus"></span></div>
+        <div id="muteBadge" class="hidden">🔇 Mic muted</div>
+        <div id="grid" class="hidden"></div>
+        <div id="countdown" class="hidden"></div>
+        <div id="flash"></div>
+        <div id="rec" class="hidden"><span class="dot"></span><span id="recTime">00:00</span></div>
+        <div id="nocam" class="hidden">
+          <h2>No camera picture yet</h2>
+          <p id="nocamMsg">Pick your camera in the Camera tab on the right.</p>
+        </div>
+        <div id="toast" class="hidden"></div>
+        <div id="filterName" class="hidden"></div>
+      </div>
+
+      <div id="bar">
+        <div class="seg" id="modeSeg">
+          <button data-mode="photo" class="on">Photo</button>
+          <button data-mode="video">Video</button>
+          <button data-mode="stream">Stream</button>
+        </div>
+        <div class="seg small" id="timerSeg" title="Countdown before capture">
+          <button data-t="0" class="on">No timer</button>
+          <button data-t="3">3s</button>
+          <button data-t="5">5s</button>
+          <button data-t="10">10s</button>
+        </div>
+        <button id="shutter" title="Capture"><span></span></button>
+        <button id="liveBtn" class="streamOnly">Go Live</button>
+        <button id="recBtn2" class="streamOnly">Record</button>
+        <div class="seg small hidden" id="multiSeg" title="Which cameras fire when you press the shutter">
+          <button data-m="all" class="on">All cameras</button>
+          <button data-m="main">Main only</button>
+        </div>
+        <div class="seg small" id="burstSeg" title="Photos per press">
+          <button data-b="1" class="on">1 shot</button>
+          <button data-b="3">Burst 3</button>
+          <button data-b="5">Burst 5</button>
+        </div>
+        <div class="tools">
+          <button id="gridBtn" class="icon" title="Grid">#</button>
+          <button id="fsBtn" class="icon" title="Full screen (F11)">⛶</button>
+          <button id="folderBtn" class="icon" title="Open save folder">📁</button>
+          <button id="libBtn" title="See all your photos and videos (L)">Library</button>
+        </div>
+      </div>
+
+      <div id="gallery"></div>
+
+      <section id="library" class="hidden">
+        <header id="libHead">
+          <button id="libBack">← Camera</button>
+          <div class="seg small" id="libFilter">
+            <button data-f="all" class="on">All</button>
+            <button data-f="photo">Photos</button>
+            <button data-f="video">Videos</button>
+            <button data-f="fav">♥ Favorites</button>
+          </div>
+          <span id="libCount"></span>
+          <div class="seg small" id="libSize" title="Thumbnail size">
+            <button data-s="s">S</button>
+            <button data-s="m" class="on">M</button>
+            <button data-s="l">L</button>
+          </div>
+          <button id="libSelectBtn">Select</button>
+          <button id="importBtn" class="accent">Import from camera</button>
+        </header>
+        <div id="selBar" class="hidden">
+          <span id="selCount">0 selected</span>
+          <button id="selAll">Select all</button>
+          <button id="selEdit" class="accent">✂ Edit video</button>
+          <button id="selFav">♥ Favorite</button>
+          <button id="selCopy">Copy to folder…</button>
+          <button id="selTrash" class="danger">Delete</button>
+          <button id="selDone">Done</button>
+        </div>
+        <div id="libGrid"></div>
+        <div id="libEmpty" class="hidden">Nothing here yet. Photos and videos you take will show up here.</div>
+      </section>
+    </main>
+
+    <aside id="side">
+      <nav id="tabs">
+        <button data-tab="filters" class="on">Filters</button>
+        <button data-tab="adjust">Adjust</button>
+        <button data-tab="camera">Camera</button>
+        <button data-tab="clicker">Clicker</button>
+        <button data-tab="stream">Stream</button>
+      </nav>
+
+      <section id="tab-filters" class="tab on">
+        <div id="presets"></div>
+      </section>
+
+      <section id="tab-adjust" class="tab">
+        <div id="sliders"></div>
+        <button id="resetAdj" class="wide">Reset to filter</button>
+      </section>
+
+      <section id="tab-camera" class="tab">
+        <label>Camera
+          <select id="camSel"></select>
+        </label>
+        <label>Resolution
+          <select id="resSel">
+            <option value="1920x1080">1080p (recommended)</option>
+            <option value="3840x2160">4K (capture cards that support it)</option>
+            <option value="1280x720">720p</option>
+            <option value="1024x576">1024×576 (Sony Imaging Edge Webcam)</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="goproUse"> Use GoPros</label>
+        <button id="goproBtn" class="wide">Connect a GoPro…</button>
+        <label>Extra cameras (shoot every angle at once)
+          <div id="extraCams"></div>
+        </label>
+        <label>Microphone (for videos)
+          <select id="micSel"></select>
+        </label>
+        <label>Frame
+          <select id="aspectSel">
+            <option value="native">Full frame</option>
+            <option value="4:5">4:5 Instagram portrait</option>
+            <option value="9:16">9:16 Story / Reel / TikTok</option>
+            <option value="1:1">1:1 Square</option>
+            <option value="3:4">3:4 Portrait</option>
+            <option value="16:9">16:9 Landscape</option>
+          </select>
+        </label>
+        <label>Camera rotation
+          <select id="rotSel">
+            <option value="0">Normal</option>
+            <option value="1">Rotate 90° right (camera on its side)</option>
+            <option value="3">Rotate 90° left (camera on its side)</option>
+            <option value="2">Upside down</option>
+          </select>
+        </label>
+        <label class="check"><input type="checkbox" id="mirrorChk"> Mirror the preview</label>
+        <label class="check"><input type="checkbox" id="saveMirrorChk"> Save photos mirrored too</label>
+        <label class="check"><input type="checkbox" id="soundChk"> Shutter sound</label>
+        <label>Photo format
+          <select id="fmtSel">
+            <option value="jpg">JPG (best for Instagram)</option>
+            <option value="png">PNG (lossless, bigger)</option>
+          </select>
+        </label>
+        <label>Save folder
+          <div class="row"><input id="folderTxt" readonly><button id="chooseFolder">Change</button></div>
+        </label>
+        <p class="hint" id="camInfo"></p>
+        <details class="hint">
+          <summary>Using a Sony a5100 or a6100</summary>
+          <p><b>Option 1, USB (easiest):</b> install Sony <i>Imaging Edge Webcam</i> on Windows, set the camera's USB mode to "PC Remote", plug in by USB, then pick "Sony Camera (Imaging Edge)" above. Picture is about 1024×576.</p>
+          <p><b>Option 2, HDMI (sharpest):</b> use an HDMI capture card (Elgato Cam Link or any cheap USB capture dongle). Turn on "HDMI Info. Display: Off" in the camera menu so the overlays disappear, then pick the capture card above at 1080p.</p>
+          <p>Both cameras turn themselves off after a while and drain the battery fast; a dummy-battery AC adapter keeps them running for long shoots.</p>
+        </details>
+      </section>
+
+      <section id="tab-stream" class="tab">
+        <h4>Scene</h4>
+        <div class="seg small full" id="sceneSeg">
+          <button data-scene="camera">Camera</button>
+          <button data-scene="pip">Camera + game</button>
+          <button data-scene="base">Game only</button>
+        </div>
+        <label>Game, screen or capture card
+          <div class="row"><input id="baseName" readonly><button id="pickBase">Choose…</button></div>
+        </label>
+        <div id="pipBox">
+          <h4>Camera box</h4>
+          <p class="hint">Drag the camera on the preview to move it, scroll to resize.</p>
+          <div class="row corners">
+            <button data-corner="tl">↖</button><button data-corner="tr">↗</button>
+            <button data-corner="bl">↙</button><button data-corner="br">↘</button>
+          </div>
+          <label>Size <input type="range" id="pipSize" min="0.1" max="0.8" step="0.01"></label>
+          <label>Shape
+            <select id="pipShape">
+              <option value="rounded">Rounded</option>
+              <option value="rect">Rectangle</option>
+              <option value="circle">Circle</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="pipBorder"> White border and shadow</label>
+        </div>
+
+        <h4>Audio</h4>
+        <label>Microphone
+          <select id="sMic"></select>
+          <div class="meter"><i id="micMeter"></i></div>
+          <input type="range" id="micVol" min="0" max="2" step="0.01">
+        </label>
+        <label>Game / desktop sound
+          <select id="sAux"></select>
+          <div class="meter"><i id="auxMeter"></i></div>
+          <input type="range" id="auxVol" min="0" max="2" step="0.01">
+        </label>
+
+        <h4>Where to stream</h4>
+        <div id="destList"></div>
+        <div id="destForm" class="hidden">
+          <label>Service <select id="dService"></select></label>
+          <label>Server <input id="dServer" type="text" spellcheck="false"></label>
+          <label>Stream key <input id="dKey" type="password" spellcheck="false" autocomplete="off"></label>
+          <p class="hint" id="dHelp"></p>
+          <div class="row"><button id="dSave">Save</button><button id="dCancel">Cancel</button></div>
+        </div>
+        <button id="addDest" class="wide">+ Add destination</button>
+        <p class="hint">Turn on several destinations to stream to all of them at once. Stream keys are stored encrypted on this PC.</p>
+        <label class="check"><input type="checkbox" id="sRecord"> Also save a copy of the stream to my folder</label>
+
+        <h4>Quality</h4>
+        <label>Canvas <select id="sSize"></select></label>
+        <div class="row">
+          <label>Frame rate
+            <select id="sFps"><option value="30">30 fps</option><option value="60">60 fps</option></select>
+          </label>
+          <label>Bitrate
+            <select id="sBitrate">
+              <option value="2500">2.5 Mbps (slow upload)</option>
+              <option value="4500">4.5 Mbps</option>
+              <option value="6000">6 Mbps (Twitch max)</option>
+              <option value="9000">9 Mbps (YouTube)</option>
+              <option value="12000">12 Mbps</option>
+            </select>
+          </label>
+        </div>
+        <label>Encoder
+          <select id="sEncoder">
+            <option value="hw">Graphics card (fast, recommended)</option>
+            <option value="x264">x264 on the CPU (most compatible)</option>
+          </select>
+        </label>
+      </section>
+
+      <section id="tab-clicker" class="tab">
+        <p class="hint">Most Bluetooth clickers and phone camera remotes act like a keyboard. Press "Assign", then press the button on your clicker.</p>
+        <div id="bindings"></div>
+        <label class="check"><input type="checkbox" id="globalChk"> Clicker works even when this window isn't in front</label>
+        <p class="hint">While that's on, those keys are taken over in every other app until you close Glow Booth, so leave it off if you've assigned Space or Enter.</p>
+        <p class="hint"><b>Elgato Stream Deck:</b> add a "Hotkey" button in the Stream Deck app, give it an unused key like F13 to F24, then press Assign here and tap the Stream Deck button.</p>
+        <p class="hint">Last key received: <b id="lastKey">none yet</b></p>
+      </section>
+    </aside>
+  </div>
+
+  <div id="viewer" class="hidden">
+    <div id="vMedia"></div>
+    <button id="vPrev" class="vnav">‹</button>
+    <button id="vNext" class="vnav">›</button>
+    <div id="vBar">
+      <span id="vName"></span>
+      <div class="vact">
+        <button id="vEdit" class="accent" title="Edit this video">✂ Edit</button>
+        <button id="vFav" title="Favorite (F)">♡</button>
+        <button id="vShow" title="Show in folder">📁</button>
+        <button id="vOpen" title="Open in another app">Open with…</button>
+        <button id="vTrash" class="danger" title="Delete (Del)">Delete</button>
+        <button id="vClose" title="Close (Esc)">✕</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="importModal" class="hidden">
+    <div class="card wide">
+      <div class="row imhead">
+        <h3>Import photos and videos</h3>
+        <button id="imClose">✕</button>
+      </div>
+      <div id="imSources"></div>
+      <p class="hint"><a href="#" id="imGopro">Download from a GoPro over WiFi instead…</a></p>
+      <p class="hint">Plug in your camera's memory card, or connect a GoPro or other camera by USB and turn it on. GoPro MAX 360° files are kept as originals. Sony AVCHD (.MTS) videos are converted to MP4.</p>
+      <div id="imBody" class="hidden">
+        <div class="row imbar">
+          <label class="check"><input type="checkbox" id="imNewOnly" checked> Only show new items</label>
+          <span id="imCount" class="hint"></span>
+          <button id="imAll">Select all</button>
+          <button id="imNone">Select none</button>
+        </div>
+        <div id="imGrid"></div>
+        <div class="row imfoot">
+          <div id="imProgress" class="hidden"><div class="meter"><i id="imBar"></i></div><span id="imStatus" class="hint"></span></div>
+          <button id="imGo" class="accent">Import</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="editor" class="hidden">
+    <header id="edTop">
+      <button id="edBack" title="Back to the library (your edit is saved automatically)">← Back</button>
+      <input id="edName" type="text" value="My edit" spellcheck="false" title="Project name">
+      <span class="edSp"></span>
+      <button id="edUndo" class="edIcon" title="Undo (Ctrl+Z)">↶</button>
+      <button id="edRedo" class="edIcon" title="Redo (Ctrl+Shift+Z / Ctrl+Y)">↷</button>
+      <button id="edExport" class="accent" title="Export an MP4 to your Library">Export</button>
+    </header>
+    <div id="edBody">
+      <aside id="edBin">
+        <div class="edBinHead">
+          <button id="edImport" class="accent" title="Import photos, videos or music from your computer">+ Import…</button>
+          <button id="edAddTextBtn" title="Add a text clip at the playhead (T)">T Text</button>
+        </div>
+        <button id="edResume" class="wide hidden" title="Re-open the last project you worked on">↺ Resume last edit</button>
+        <div id="edBinList"></div>
+      </aside>
+      <section id="edPrev">
+        <div id="edStage">
+          <div id="edCanvasWrap">
+            <canvas id="edCanvas" width="1280" height="720"></canvas>
+            <div id="edSelBox" class="hidden"><i class="edHandle" title="Drag to scale"></i></div>
+          </div>
+          <div id="edEmptyHint" class="hidden">
+            <div class="edBig">Drag clips here</div>
+            <p>Drag videos and photos from the media bin onto the timeline below, or press the + on a clip.</p>
+            <button id="edResume2" class="hidden">↺ Resume last edit</button>
+          </div>
+          <div id="edLoading" class="hidden">Loading clips…</div>
+        </div>
+        <div id="edPrevBar">
+          <button id="edPlay" class="edIcon" title="Play / pause (Space)">▶</button>
+          <span class="edClock"><b id="edTime">0:00.00</b> / <span id="edDur">0:00.00</span></span>
+          <div id="edAngles"></div>
+          <span class="edSp"></span>
+          <select id="edAspect" title="Frame shape of the video">
+            <option value="native">Original</option>
+            <option value="9:16">9:16 Reels / TikTok</option>
+            <option value="4:5">4:5 Instagram</option>
+            <option value="1:1">1:1 Square</option>
+            <option value="16:9">16:9 YouTube</option>
+          </select>
+          <button id="edFocus" class="edIcon" title="Bigger preview (hides the side panels)">⛶</button>
+        </div>
+      </section>
+      <aside id="edInsp">
+        <div id="edInspTabs"></div>
+        <div id="edInspBody"></div>
+      </aside>
+    </div>
+    <div id="edTLTools">
+      <button id="edSplit" title="Split at playhead (S or Ctrl+B)">✂ Split</button>
+      <button id="edDel" title="Delete (Delete)">🗑 Delete</button>
+      <button id="edDup" title="Duplicate (Ctrl+D)">⧉ Duplicate</button>
+      <button id="edSnap" class="on" title="Snapping to the playhead and clip edges (N)">🧲 Snap</button>
+      <span class="edSp"></span>
+      <button id="edZoomOut" class="edIcon" title="Zoom out (-)">−</button>
+      <input id="edZoom" type="range" title="Timeline zoom (Ctrl + mouse wheel)">
+      <button id="edZoomIn" class="edIcon" title="Zoom in (+)">+</button>
+      <button id="edZoomFit" title="Fit the whole edit in view (Shift+Z)">Fit</button>
+    </div>
+    <div id="edTL"><div id="edTLScroll"><div id="edTLInner"></div></div></div>
+    <div id="edModal" class="hidden"></div>
+  </div>
+
+  <div id="goproModal" class="hidden">
+    <div class="card wide">
+      <div class="row imhead"><h3>GoPro (HERO7 Black, MAX and similar)</h3><button id="gpClose">✕</button></div>
+      <p id="gpStatus" class="hint">Turn on your GoPro to get started.</p>
+      <div class="gpCols">
+        <section>
+          <h4>1. Bluetooth (optional)</h4>
+          <p class="hint">Lets Glow Booth wake the GoPro's WiFi and press its shutter. The first time, put the GoPro in pairing mode (Preferences > Connections > Connect Device > GoPro Quik app); Glow Booth pairs it with Windows for you.</p>
+          <div class="row"><button id="gpPair">Pair over Bluetooth</button><button id="gpWake">Turn on GoPro WiFi</button></div>
+          <p class="hint">Status: <b id="gpBleState">Not connected</b></p>
+          <h4>2. WiFi</h4>
+          <p class="hint">The GoPro makes its own WiFi network. The name and password are on the camera under Connections > Connect Device. While connected, this PC's WiFi has no internet (a cable or second WiFi adapter keeps you online).</p>
+          <label>Network <div class="row"><select id="gpSsid"></select><button id="gpRefresh">↻</button></div></label>
+          <label>Password <input id="gpPass" type="password" autocomplete="off"></label>
+          <button id="gpConnect" class="accent wide">Connect</button>
+        </section>
+        <section id="gpRemote" class="hidden">
+          <h4>Remote</h4>
+          <canvas id="gpPreview" class="hidden"></canvas>
+          <div class="row">
+            <button id="gpPhoto">📷 Take photo</button>
+            <button id="gpRec">● Start video</button>
+          </div>
+          <label class="check"><input type="checkbox" id="gpSync"> Fire the GoPro whenever I press the Glow Booth shutter</label>
+          <div id="gpWifiOn" class="hidden">
+            <button id="gpPrevBtn" class="wide">Start live preview</button>
+            <p class="hint">The live preview is low resolution and a little delayed, so it's best for framing. Use the GoPro's photos and videos from the card for quality.</p>
+            <h4>On the GoPro's card</h4>
+            <div class="row"><button id="gpBrowse">Show photos and videos</button><button id="gpDl" class="accent" disabled>Download</button></div>
+            <div id="gpGrid"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+
+  <div id="srcModal" class="hidden">
+    <div class="card wide">
+      <h3>What do you want to show?</h3>
+      <p class="hint">For games, "Whole screen" works best. If a window shows black, set the game to borderless windowed mode.</p>
+      <div id="srcGrid"></div>
+      <button id="srcCancel">Cancel</button>
+    </div>
+  </div>
+
+  <div id="assignModal" class="hidden">
+    <div class="card">
+      <h3>Press your clicker button now</h3>
+      <p id="assignFor"></p>
+      <button id="assignCancel">Cancel</button>
+    </div>
+  </div>
+
+  <script src="filters.js"></script>
+  <script src="gl.js"></script>
+  <script src="app.js"></script>
+  <script src="library.js"></script>
+  <script src="stream.js"></script>
+  <script src="multicam.js"></script>
+  <script src="import.js"></script>
+  <script src="gopro.js"></script>
+  <script src="editor/model.js"></script>
+  <script src="editor/render.js"></script>
+  <script src="editor/timeline.js"></script>
+  <script src="editor/panels.js"></script>
+  <script src="editor/editor.js"></script>
+</body>
+</html>
