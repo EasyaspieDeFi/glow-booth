@@ -114,7 +114,7 @@ function edSlider(label, o) {
   const dec = o.dec ?? 0;
   const range = edH('input', { type: 'range', min: o.min, max: o.max, step: o.step, value: o.get() });
   const num = edH('input', { type: 'number', class: 'edNum', min: o.min, max: o.max, step: o.step, value: +o.get().toFixed(dec) });
-  const row = edH('div', { class: 'edF' }, edH('label', null, label), range, num, o.extra || null);
+  const row = edH('div', { class: 'edF edSl' }, edH('label', null, label), range, num, o.extra || null);
   const upd = () => { const v = o.get(); range.value = v; if (document.activeElement !== num) num.value = +v.toFixed(dec); o.after && o.after(row); };
   range.oninput = () => { edLive(() => o.set(+range.value)); num.value = +(+range.value).toFixed(dec); };
   range.onchange = () => { edCommitNow(); };

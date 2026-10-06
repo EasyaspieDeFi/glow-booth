@@ -61,7 +61,7 @@ async function blePair(repairName) {
       $('#gpPair').disabled = false;
       return blePair(name || 'GoPro');
     }
-    gpStatus(/cancel|chosen/i.test(e.message) ? 'The GoPro was paired but did not answer over Bluetooth. Wake it up and press Pair again.' : e.message);
+    gpStatus(/cancel|chosen/i.test(e.message) ? 'The GoPro is paired but did not answer over Bluetooth. Turn it on, then press Pair again.' : e.message);
   }
   $('#gpPair').disabled = false;
   renderGp();

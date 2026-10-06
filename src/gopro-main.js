@@ -107,6 +107,12 @@ function setup(getWin) {
     chooser.name = r.ok && r.device ? r.device.name : '';
     chooser.failed = !r.ok;
     pickDevice();
+    // Paired but not seen over Bluetooth yet: the camera is probably off, so don't keep the user waiting long.
+    if (chooser.callback) {
+      const cb = chooser.callback;
+      clearTimeout(chooser.timer);
+      chooser.timer = setTimeout(() => { if (chooser.callback === cb) { chooser.callback = null; cb(''); } }, 20000);
+    }
     return r;
   };
   ipcMain.handle('gopro:winPair', (e, name, seconds) => pairWith('pair', name, seconds));
@@ -135,7 +141,7 @@ function setup(getWin) {
   <connectionMode>manual</connectionMode>
   <MSM><security>
     <authEncryption><authentication>WPA2PSK</authentication><encryption>AES</encryption><useOneX>false</useOneX></authEncryption>
-    <sharedKey><keyType>passphrase</keyType><protected>false</protected><keyMaterial>${xmlEscape(password || '')}</keyMaterial></sharedKey>
+    <sharedKey><keyType>passPhrase</keyType><protected>false</protected><keyMaterial>${xmlEscape(password || '')}</keyMaterial></sharedKey>
   </security></MSM>
 </WLANProfile>`;
     const file = path.join(os.tmpdir(), 'glowbooth-gopro-wifi.xml');
