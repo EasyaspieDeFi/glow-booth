@@ -61,6 +61,11 @@ select, input[type=text], input[readonly] { font: inherit; color: var(--text); b
 
 #gallery { display: flex; gap: 8px; padding: 0 16px 14px; overflow-x: auto; min-height: 0; }
 #gallery:empty { display: none; }
+/* Hideable side panel and photo strip (buttons in the bottom bar, keys P and G). */
+#app.noSide { grid-template-columns: 1fr; }
+#app.noSide #side { display: none; }
+#app.noGallery #gallery { display: none; }
+#bar .icon.off { opacity: .45; }
 .thumb { flex: 0 0 auto; height: 78px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); position: relative; cursor: pointer; }
 .thumb img, .thumb video { height: 100%; display: block; }
 .thumb.vid::after { content: "▶"; position: absolute; bottom: 3px; right: 6px; font-size: 12px; text-shadow: 0 0 4px #000; }

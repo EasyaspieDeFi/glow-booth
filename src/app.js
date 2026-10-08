@@ -542,8 +542,24 @@ window.addEventListener('keydown', (e) => {
       return;
     }
   }
+  // P / G hide the side panel / photo strip, unless the user bound those keys to something else above.
+  if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && (k === 'p' || k === 'P' || k === 'g' || k === 'G')) {
+    e.preventDefault();
+    togglePane(/p/i.test(k) ? 'side' : 'gallery');
+  }
 }, true);
 window.booth.onShortcut((id) => doAction(id.split('#')[0]));
+
+// Shows or hides the side panel ('side') or the photo strip ('gallery'); remembered in settings.
+function togglePane(which, show) {
+  const app = $('#app');
+  const cls = which === 'side' ? 'noSide' : 'noGallery';
+  if (show === undefined) show = app.classList.contains(cls);
+  app.classList.toggle(cls, !show);
+  $(which === 'side' ? '#sideBtn' : '#stripBtn').classList.toggle('off', !show);
+  const k = which === 'side' ? 'hideSide' : 'hideGallery';
+  if (state.settings && !!state.settings[k] !== !show) { state.settings[k] = !show; saveSoon(); }
+}
 
 // ---------- misc ----------
 function esc(s) { return String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
@@ -616,6 +632,10 @@ async function init() {
   $('#folderBtn').onclick = () => window.booth.openFolder(s2.folder);
   $('#fsBtn').onclick = () => window.booth.toggleFullscreen();
   $('#gridBtn').onclick = () => $('#grid').classList.toggle('hidden');
+  $('#sideBtn').onclick = () => togglePane('side');
+  $('#stripBtn').onclick = () => togglePane('gallery');
+  togglePane('side', !s2.hideSide);
+  togglePane('gallery', !s2.hideGallery);
   $('#shutter').onclick = () => { $('#shutter').blur(); shutter(); };
   $('#resetAdj').onclick = () => selectPreset(state.presetIdx);
   $('#assignCancel').onclick = endAssign;
