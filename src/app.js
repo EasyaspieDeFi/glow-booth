@@ -110,6 +110,21 @@ async function listDevices() {
     camSel.value = (pref || cams[0]).deviceId;
   }
   if (s.micId !== undefined && [...micSel.options].some(o => o.value === s.micId)) micSel.value = s.micId;
+  else if (s.micId === undefined && mics.length) {
+    // First run: record sound unless the user picks "No sound". Prefer the chosen camera's own audio
+    // (same device group, e.g. a capture card carrying the camera's mic), then a real microphone over
+    // virtual ones like Steam Streaming Microphone, then the Windows default.
+    const cam = cams.find(c => c.deviceId === camSel.value);
+    const virtual = /steam|virtual|voicemeeter|vb-audio|cable output|stereo mix/i;
+    const same = cam ? mics.filter(m => m.groupId && m.groupId === cam.groupId && !/^(default|communications)$/.test(m.deviceId)) : [];
+    // Multi-input cards (Cam Link Pro: "HDMI-1" / "Audio-1") pair inputs by number.
+    const n = cam && (cam.label.match(/-(\d+)\b/) || [])[1];
+    const pick = (n && same.find(m => new RegExp(`-${n}\\b`).test(m.label))) || same[0]
+      || mics.find(m => !/^(default|communications)$/.test(m.deviceId) && !virtual.test(m.label))
+      || mics.find(m => m.deviceId === 'default') || mics[0];
+    micSel.value = pick.deviceId;
+  }
+  updateMicBtn();
   return cams.length;
 }
 
@@ -149,9 +164,49 @@ async function startCamera() {
 function showNoCam(msg) { $('#nocamMsg').textContent = msg; $('#nocam').classList.remove('hidden'); }
 function hideNoCam() { $('#nocam').classList.add('hidden'); }
 
+// The 🎙 button in the bottom bar mutes/unmutes the mic for videos without losing the chosen device.
+function updateMicBtn() {
+  const b = $('#micBtn');
+  if (!b) return;
+  const has = !!$('#micSel').value;
+  const on = has && !state.settings.micMuted;
+  b.classList.toggle('off', !on);
+  b.title = !has ? 'No microphone chosen for videos (pick one in the Camera tab)'
+    : on ? 'Videos record sound from ' + ($('#micSel').selectedOptions[0]?.textContent || 'the microphone') + '. Click to mute (M)'
+    : 'Microphone muted for videos. Click to turn it on (M)';
+}
+function toggleMic() {
+  if (!$('#micSel').value) { toast('Pick a microphone in the Camera tab first'); return; }
+  state.settings.micMuted = !state.settings.micMuted;
+  saveSoon();
+  updateMicBtn();
+  toast(state.settings.micMuted ? 'Mic off: videos record without sound' : 'Mic on: videos record sound');
+}
+
+// Live level on the REC badge so you can see the mic is picking you up.
+function meterMic(stream) {
+  const bar = $('#recMic');
+  if (!stream) { bar.classList.add('hidden'); return; }
+  bar.classList.remove('hidden');
+  const ac = new AudioContext();
+  const an = ac.createAnalyser();
+  an.fftSize = 512;
+  ac.createMediaStreamSource(stream).connect(an);
+  const buf = new Float32Array(an.fftSize);
+  const tick = () => {
+    if (state.micStream !== stream) { ac.close(); bar.classList.add('hidden'); return; }
+    an.getFloatTimeDomainData(buf);
+    let peak = 0;
+    for (const v of buf) peak = Math.max(peak, Math.abs(v));
+    bar.firstElementChild.style.width = Math.min(100, Math.round(Math.sqrt(peak) * 100)) + '%';
+    setTimeout(tick, 80);
+  };
+  tick();
+}
+
 async function getMic() {
   const id = $('#micSel').value;
-  if (!id) return null;
+  if (!id || state.settings.micMuted) return null;
   try {
     return await navigator.mediaDevices.getUserMedia({
       audio: { deviceId: { exact: id }, echoCancellation: false, noiseSuppression: true },
@@ -237,6 +292,7 @@ async function toggleVideo() {
     const out = canvas.captureStream(30);
     state.micStream = await getMic();
     if (state.micStream) state.micStream.getAudioTracks().forEach(t => out.addTrack(t));
+    meterMic(state.micStream);
     const mime = pickMime(!!state.micStream);
     const rec = new MediaRecorder(out, { mimeType: mime, videoBitsPerSecond: 16_000_000, audioBitsPerSecond: 192_000 });
     const startName = `Video ${stamp()}`;
@@ -544,6 +600,7 @@ window.addEventListener('keydown', (e) => {
     }
   }
   // P / G hide the side panel / photo strip, unless the user bound those keys to something else above.
+  if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && (k === 'm' || k === 'M')) { e.preventDefault(); toggleMic(); return; }
   if (!e.ctrlKey && !e.altKey && !e.metaKey && !e.repeat && (k === 'p' || k === 'P' || k === 'g' || k === 'G')) {
     e.preventDefault();
     togglePane(/p/i.test(k) ? 'side' : 'gallery');
@@ -618,7 +675,8 @@ async function init() {
 
   $('#camSel').onchange = startCamera;
   $('#resSel').onchange = () => { s2.res = $('#resSel').value; saveSoon(); startCamera(); };
-  $('#micSel').onchange = () => { s2.micId = $('#micSel').value; saveSoon(); };
+  $('#micSel').onchange = () => { s2.micId = $('#micSel').value; if (s2.micId) s2.micMuted = false; saveSoon(); updateMicBtn(); };
+  $('#micBtn').onclick = () => { $('#micBtn').blur(); toggleMic(); };
   $('#aspectSel').onchange = () => { s2.aspect = $('#aspectSel').value; saveSoon(); };
   $('#rotSel').onchange = () => { s2.rot = +$('#rotSel').value; saveSoon(); };
   $('#mirrorChk').onchange = () => { s2.mirror = $('#mirrorChk').checked; applyPreviewMirror(); saveSoon(); };

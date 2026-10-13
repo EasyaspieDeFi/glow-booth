@@ -66,6 +66,9 @@ select, input[type=text], input[readonly] { font: inherit; color: var(--text); b
 #app.noSide #side { display: none; }
 #app.noGallery #gallery { display: none; }
 #bar .icon.off { opacity: .45; }
+#micBtn.off { text-decoration: line-through; }
+#recMic { width: 46px; height: 6px; border-radius: 3px; background: rgba(255,255,255,.2); overflow: hidden; margin-left: 4px; }
+#recMic i { display: block; height: 100%; width: 0; background: #7ee2a8; transition: width .08s linear; }
 .thumb { flex: 0 0 auto; height: 78px; border-radius: 6px; overflow: hidden; border: 1px solid var(--line); position: relative; cursor: pointer; }
 .thumb img, .thumb video { height: 100%; display: block; }
 .thumb.vid::after { content: "▶"; position: absolute; bottom: 3px; right: 6px; font-size: 12px; text-shadow: 0 0 4px #000; }
