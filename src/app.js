@@ -119,7 +119,9 @@ async function listDevices() {
     const same = cam ? mics.filter(m => m.groupId && m.groupId === cam.groupId && !/^(default|communications)$/.test(m.deviceId)) : [];
     // Multi-input cards (Cam Link Pro: "HDMI-1" / "Audio-1") pair inputs by number.
     const n = cam && (cam.label.match(/-(\d+)\b/) || [])[1];
-    const pick = (n && same.find(m => new RegExp(`-${n}\\b`).test(m.label))) || same[0]
+    const brand = cam && cam.label.split(/\s+/).slice(0, 2).join(' ');
+    const pool = same.length ? same : mics.filter(m => brand && m.label.startsWith(brand));
+    const pick = (n && pool.find(m => new RegExp(`-${n}\\b`).test(m.label))) || same[0]
       || mics.find(m => !/^(default|communications)$/.test(m.deviceId) && !virtual.test(m.label))
       || mics.find(m => m.deviceId === 'default') || mics[0];
     micSel.value = pick.deviceId;
