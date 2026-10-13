@@ -2,9 +2,15 @@
 //
 // project = { v, name, aspect, media: {id: {...}}, bin: [mediaId], tracks: [{id, kind, muted, hidden}], clips: [] }
 //   tracks are stored top -> bottom. kinds: 'text' | 'overlay' | 'main' | 'audio' (exactly one 'main').
-// clip    = { id, track, kind: 'video'|'image'|'audio'|'text', media, angles?, angle?, start, dur, srcIn, speed,
+//   Audio tracks also carry vol (0..2), solo and an optional role ('music' | 'voice') that only names them.
+//   project.id keys the folder of voiceover takes; project.duck = { on, level } lowers music under voice clips.
+// clip    = { id, track, kind: 'video'|'image'|'audio'|'text'|'sticker'|'shape'|'color', media, angles?, angle?, start, dur, srcIn, speed,
 //             tf: {x, y, s, r, o}, kf: {x: [{t, v}]...}, ease, fit, vol, fadeIn, fadeOut, vFadeIn, vFadeOut,
-//             filter: {preset, adj}, transIn: {type, dur}, text props ... }
+//             filter: {preset, adj}, transIn: {type, dur}, text props ...,
+//             blend?: 'multiply'|'screen'|'overlay', animIn/animOut?: {type, dur}, voice? (audio take recorded in the editor) }
+//   sticker = { emoji, size }  shape = { shape, w, h, radius, fill: {on, color}, stroke: {on, color, w} }
+//   blur    = { mode, bshape, str, feather, whole, w, h }  (blurs / pixelates / blacks out the frame beneath it)
+//   color   = { c1, c2, grad, ang, w, h }   (w/h of shapes are fractions of the frame height, of colour layers of W / H)
 //   start/dur are timeline seconds. kf times are seconds from the clip start. x/y are fractions of the frame
 //   (offset from centre), s is a scale multiplier, r is degrees, o is opacity 0..1.
 
@@ -29,7 +35,7 @@ const edId = () => 'e' + Date.now().toString(36) + (++edSeq).toString(36) + Math
 const edClamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 function edNewProject(name) {
-  return { v: 1, name: name || 'My edit', aspect: 'native', media: {}, bin: [],
+  return { v: 1, id: edId(), name: name || 'My edit', aspect: 'native', media: {}, bin: [], duck: { on: false, level: 0.3 },
     tracks: [{ id: 'main', kind: 'main', muted: false, hidden: false }], clips: [] };
 }
 
@@ -49,15 +55,19 @@ const edSrcTime = (c, t) => c.srcIn + (t - c.start) * c.speed;
 const edIsMainClip = (c) => edTrackOf(c)?.kind === 'main';
 
 // Which track kinds may hold which clip kinds.
+const ED_LAYER_KINDS = ['sticker', 'shape', 'color', 'blur'];   // drawn by the compositor, no media file behind them
+const edIsLayer = (c) => ED_LAYER_KINDS.includes(c.kind);
+const edHasPicture = (c) => c.kind === 'video' || c.kind === 'image';
 function edKindOK(trackKind, clip) {
   if (clip.kind === 'text') return trackKind === 'text';
   if (clip.kind === 'audio') return trackKind === 'audio';
+  if (edIsLayer(clip)) return trackKind === 'overlay';
   return trackKind === 'main' || trackKind === 'overlay';
 }
 function edTrackLabel(tr) {
-  const same = ED.p.tracks.filter(t => t.kind === tr.kind);
+  const same = ED.p.tracks.filter(t => t.kind === tr.kind && t.role === tr.role);
   const n = same.indexOf(tr) + 1;
-  const base = { main: 'Main', overlay: 'Overlay', text: 'Text', audio: 'Audio' }[tr.kind];
+  const base = tr.role === 'voice' ? 'Voice' : tr.role === 'music' ? 'Music' : { main: 'Main', overlay: 'Overlay', text: 'Text', audio: 'Audio' }[tr.kind];
   return tr.kind === 'main' ? base : same.length > 1 ? `${base} ${n}` : base;
 }
 
@@ -79,6 +89,33 @@ function edMakeText(text, start) {
     tf: { x: 0, y: 0.3, s: 1, r: 0, o: 1 },
   });
 }
+const ED_EMOJI_FONT = '"Segoe UI Emoji","Apple Color Emoji","Noto Color Emoji",sans-serif';
+function edMakeSticker(emoji, start) {
+  return edMakeClip('sticker', { emoji, start, dur: ED_PHOTO, size: 0.25, animIn: { type: 'pop', dur: 0.4 }, animOut: { type: 'none', dur: 0.4 } });
+}
+// shape: 'rect' | 'round' | 'circle' | 'line' | 'arrow'
+function edMakeShape(shape, start) {
+  const thin = shape === 'line' || shape === 'arrow';
+  const sz = shape === 'circle' ? [0.3, 0.3] : thin ? [0.6, 0.1] : [0.5, 0.3];
+  return edMakeClip('shape', {
+    shape, start, dur: ED_PHOTO, w: sz[0], h: sz[1], radius: 0.25,
+    fill: { on: !thin, color: '#ff4d8d' }, stroke: { on: thin, color: '#ffffff', w: thin ? 0.014 : 0.01 },
+    animIn: { type: 'fade', dur: 0.3 }, animOut: { type: 'none', dur: 0.3 },
+  });
+}
+function edMakeColor(grad, start) {
+  return edMakeClip('color', { start, dur: ED_PHOTO, grad: !!grad, c1: '#ff6fa8', c2: '#6fb6ff', ang: 90, w: 1, h: 1,
+    animIn: { type: 'none', dur: 0.4 }, animOut: { type: 'none', dur: 0.4 } });
+}
+// Blur / censor region: mode 'blur' | 'mosaic' | 'black', bshape 'rect' | 'ellipse', str 0..1, feather 0..1,
+// w/h fractions of the frame height, whole = covers the full frame.
+function edMakeBlur(start) {
+  return edMakeClip('blur', { start, dur: ED_PHOTO, mode: 'blur', bshape: 'rect', str: 0.5, feather: 0.15, whole: false, w: 0.3, h: 0.3,
+    animIn: { type: 'none', dur: 0.3 }, animOut: { type: 'none', dur: 0.3 } });
+}
+const ED_BLENDS = [['normal', 'Normal'], ['multiply', 'Multiply'], ['screen', 'Screen'], ['overlay', 'Overlay']];
+const edBlendOp = (c) => ({ multiply: 'multiply', screen: 'screen', overlay: 'overlay' }[c.blend] || 'source-over');
+
 // A clip for a media item. Multi-angle recordings pass angles = [mediaIds].
 function edMakeMediaClip(m, angles) {
   if (m.kind === 'audio') return edMakeClip('audio', { media: m.id, dur: m.duration || 5 });
@@ -149,7 +186,7 @@ function edKfTimes(c) {
 // Look values for the GL renderer, or null when the clip has no filter at all.
 function edFilterValues(c) {
   const f = c.filter;
-  if (!f || c.kind === 'audio' || c.kind === 'text') return null;
+  if (!f || !edHasPicture(c)) return null;
   const adj = f.adj || {};
   if (!f.preset && !Object.keys(adj).length) return null;
   const v = presetValues(PRESETS[f.preset] || PRESETS[0]);
@@ -188,6 +225,46 @@ function edPlace(c, trackId, start, ignore) {
     tr = alt || edNewTrack(tr.kind, tr.id, tr.kind === 'audio' ? 'below' : 'above');
   }
   c.track = tr.id;
+}
+
+// Puts an audio clip on a free track of the given role ('music' | 'voice'), creating one at the bottom when needed.
+function edPlaceAudio(c, role, start) {
+  c.start = Math.max(0, start);
+  let tr = ED.p.tracks.find(t => t.kind === 'audio' && t.role === role && edTrackFree(t.id, c.start, c.dur, [c.id]));
+  if (!tr) { tr = edNewTrack('audio'); tr.role = role; }
+  c.track = tr.id;
+}
+// Layer order: swaps a track with its neighbour of the same kind (up = earlier in the list = drawn later = on top).
+function edMoveTrack(trackId, dir) {
+  const a = ED.p.tracks;
+  const i = a.findIndex(t => t.id === trackId);
+  if (!edCanMoveTrack(trackId, dir)) return false;
+  [a[i], a[i + dir]] = [a[i + dir], a[i]];
+  return true;
+}
+function edCanMoveTrack(trackId, dir) {
+  const a = ED.p.tracks, i = a.findIndex(t => t.id === trackId), j = i + dir;
+  return i >= 0 && j >= 0 && j < a.length && a[j].kind === a[i].kind;
+}
+// Trims a music clip to end with the picture, or (loop) repeats it until the picture is covered.
+function edFitMusic(c, loop) {
+  const V = Math.max(0, ...ED.p.clips.filter(x => x.kind !== 'audio').map(edEnd)) || edDur();
+  if (V <= c.start + ED_MIN) return false;
+  const len = edMaxLen(c);
+  if (len >= V - c.start - 1e-3) { c.dur = V - c.start; c.fadeOut = Math.min(2, c.dur / 2); return true; }
+  if (!loop) return false;
+  const keepFade = c.fadeOut;
+  c.fadeOut = 0; c.dur = len;
+  let pos = c.start + len, last = c;
+  while (pos < V - ED_MIN) {
+    const d = JSON.parse(JSON.stringify(c));
+    d.id = edId(); d.fadeIn = 0; d.dur = Math.min(len, V - pos);
+    ED.p.clips.push(d);
+    edPlace(d, c.track, pos);
+    pos = d.start + d.dur; last = d;
+  }
+  last.fadeOut = keepFade || Math.min(2, last.dur / 2);
+  return true;
 }
 
 // Packs the main track edge to edge, drops empty tracks, tidies transitions.
@@ -289,7 +366,7 @@ function edSetSpeed(c, sp) {
 
 // Longest a clip's right edge can reach (timeline seconds of clip length), given its media.
 function edMaxLen(c) {
-  if (c.kind === 'image' || c.kind === 'text') return 1e6;
+  if (c.kind !== 'video' && c.kind !== 'audio') return 1e6;
   const m = edMediaOf(c);
   const md = (m && m.duration) || 1e6;
   const lim = c.angles ? Math.min(...c.angles.map(id => ED.p.media[id].duration || md)) : md;
@@ -390,17 +467,50 @@ function edLastProject() {
   } catch { return null; }
 }
 
+// ---------- audio mixing: per-track volume / mute / solo, and ducking music under voice ----------
+const ED_DUCK_RAMP = 0.2;   // seconds the music takes to dip and to come back
+const edAnySolo = () => ED.p.tracks.some(t => t.solo);
+// What a track lets through: 0 when muted or another track is soloed, else its volume.
+function edTrackGain(tr) {
+  if (!tr || tr.muted) return 0;
+  if (edAnySolo() && !tr.solo) return 0;
+  return tr.vol == null ? 1 : tr.vol;
+}
+// Timeline spans where a voiceover is audible (only when ducking is on).
+function edVoiceSpans() {
+  const out = [];
+  if (!ED.p.duck || !ED.p.duck.on) return out;
+  for (const c of ED.p.clips) {
+    if (c.kind !== 'audio' || !c.voice || c.vol <= 0) continue;
+    if (edTrackGain(edTrackOf(c)) <= 0) continue;
+    out.push([c.start, c.start + c.dur]);
+  }
+  return out;
+}
+// Gain applied to a music clip at time t (1 = untouched). The exporter builds the same curve in ffmpeg.
+function edDuckFactor(c, t, spans) {
+  if (c.kind !== 'audio' || c.voice || !spans.length) return 1;
+  const R = ED_DUCK_RAMP, L = ED.p.duck.level;
+  let g = 1;
+  for (const [a, b] of spans) g = Math.min(g, 1 - (1 - L) * edClamp(Math.min((t - (a - R)) / R, (b + R - t) / R), 0, 1));
+  return g;
+}
+
 // ---------- audio plan for the exporter ----------
 function edAudioPlan() {
   const plan = [];
+  const spans = edVoiceSpans();
   for (const c of ED.p.clips) {
     if (c.kind !== 'video' && c.kind !== 'audio') continue;
     const tr = edTrackOf(c);
-    if (!tr || tr.muted || c.vol <= 0) continue;
+    const tg = edTrackGain(tr);
+    if (!tr || tg <= 0 || c.vol <= 0) continue;
     const m = edMediaOf(c);
     if (!m || m.hasAudio === false) continue;
-    plan.push({ path: m.path, srcIn: c.srcIn, srcOut: c.srcIn + c.dur * c.speed, speed: c.speed, volume: c.vol,
-      fadeIn: c.fadeIn || 0, fadeOut: c.fadeOut || 0, start: c.start });
+    const item = { path: m.path, srcIn: c.srcIn, srcOut: c.srcIn + c.dur * c.speed, speed: c.speed, volume: c.vol * tg,
+      fadeIn: c.fadeIn || 0, fadeOut: c.fadeOut || 0, start: c.start };
+    if (c.kind === 'audio' && !c.voice && spans.length) item.duck = { level: ED.p.duck.level, ramp: ED_DUCK_RAMP, spans };
+    plan.push(item);
   }
   return plan;
 }

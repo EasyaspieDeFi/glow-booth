@@ -16,6 +16,11 @@ function ffmpegBin() {
 const VIDEO = /\.(mp4|webm|mov|m4v|mkv|avi)$/i;
 const IMAGE = /\.(jpe?g|png|webp|gif|bmp)$/i;
 const AUDIO = /\.(mp3|m4a|aac|wav|ogg|flac|opus)$/i;
+const EXTS = {
+  video: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi'],
+  image: ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
+  audio: ['mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus'],
+};
 const kindOf = (f) => VIDEO.test(f) ? 'video' : IMAGE.test(f) ? 'image' : AUDIO.test(f) ? 'audio' : null;
 
 // Runs ffmpeg and collects stderr (and stdout as a Buffer when asked).
@@ -126,6 +131,14 @@ async function exportStart(cfg) {
     if (p.fadeOut > 0) f.push(`afade=t=out:st=${Math.max(0, len - p.fadeOut).toFixed(3)}:d=${Math.min(p.fadeOut, len).toFixed(3)}`);
     const ms = Math.max(0, Math.round((+p.start || 0) * 1000));
     if (ms) f.push(`adelay=${ms}|${ms}`);
+    // Music under a voiceover: after the delay the filter clock is timeline time, so the dip lines up with the voice.
+    if (p.duck && p.duck.spans && p.duck.spans.length) {
+      const R = Math.max(0.01, +p.duck.ramp || 0.2), L = Math.max(0, Math.min(1, +p.duck.level));
+      const parts = p.duck.spans.slice(0, 60).map(([a, b]) => `(1-(1-${L})*clip(min((t-${(a - R).toFixed(3)})/${R},(${(b + R).toFixed(3)}-t)/${R}),0,1))`);
+      let expr = parts[0];
+      for (let i = 1; i < parts.length; i++) expr = `min(${expr},${parts[i]})`;
+      f.push(`volume='${expr}':eval=frame`);
+    }
     chains.push(`[${idx}:a]${f.join(',')}[a${k}]`);
     labels.push(`[a${k}]`);
   });
@@ -189,18 +202,42 @@ function exportCancel() {
   j.exited.then(() => { try { fs.unlinkSync(j.tmp); } catch { /* none */ } });
 }
 
+// Writes a recorded take (WebM/Opus bytes from MediaRecorder) and converts it to .m4a with ffmpeg, which gives
+// it a real duration and makes it seekable. If the conversion fails the .webm is kept (ffmpeg reads it fine).
+async function saveRecording(data, projectId) {
+  const buf = Buffer.from(data);
+  if (!buf.length) return { ok: false, error: 'The recording was empty' };
+  const dir = path.join(app.getPath('userData'), 'editor-recordings', String(projectId || 'project').replace(/[^\w-]/g, '_').slice(0, 60));
+  fs.mkdirSync(dir, { recursive: true });
+  const d = new Date(), p2 = (n) => String(n).padStart(2, '0');
+  const stem = `Voiceover ${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())} ${p2(d.getHours())}-${p2(d.getMinutes())}-${p2(d.getSeconds())}`;
+  let webm = path.join(dir, stem + '.webm');
+  for (let i = 2; fs.existsSync(webm); i++) webm = path.join(dir, `${stem} (${i}).webm`);
+  fs.writeFileSync(webm, buf);
+  const m4a = webm.replace(/\.webm$/, '.m4a');
+  const r = await run(['-hide_banner', '-loglevel', 'error', '-y', '-i', webm, '-vn', '-c:a', 'aac', '-b:a', '192k', m4a]);
+  let file = webm;
+  if (r.code === 0 && fs.existsSync(m4a) && fs.statSync(m4a).size > 0) { file = m4a; try { fs.unlinkSync(webm); } catch { /* keep both */ } }
+  else try { fs.unlinkSync(m4a); } catch { /* none */ }
+  return { ok: true, path: file, name: path.basename(file), url: pathToFileURL(file).href };
+}
+
 function setup(getWin) {
-  ipcMain.handle('editor:pickMedia', async () => {
+  // opts (optional): { title, kinds: ['video'|'image'|'audio'...] } limits the dialog to those kinds of file.
+  ipcMain.handle('editor:pickMedia', async (e, opts) => {
+    const kinds = Array.isArray(opts && opts.kinds) && opts.kinds.length ? opts.kinds.filter(k => EXTS[k]) : null;
+    const exts = kinds ? kinds.flatMap(k => EXTS[k]) : Object.values(EXTS).flat();
+    const label = kinds ? kinds.map(k => ({ video: 'Video', image: 'Photos', audio: 'Audio' }[k])).join(', ') : 'Video, photos and audio';
     const r = await dialog.showOpenDialog(getWin(), {
-      title: 'Import media', properties: ['openFile', 'multiSelections'],
-      filters: [
-        { name: 'Video, photos and audio', extensions: ['mp4', 'mov', 'm4v', 'webm', 'mkv', 'avi', 'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'mp3', 'm4a', 'aac', 'wav', 'ogg', 'flac', 'opus'] },
-        { name: 'All files', extensions: ['*'] },
-      ],
+      title: (opts && String(opts.title)) || 'Import media', properties: ['openFile', 'multiSelections'],
+      filters: [{ name: label, extensions: exts }, { name: 'All files', extensions: ['*'] }],
     });
     if (r.canceled) return null;
-    return r.filePaths.filter(kindOf).map(f => ({ path: f, name: path.basename(f), url: pathToFileURL(f).href, kind: kindOf(f) }));
+    return r.filePaths.filter(f => kindOf(f) && (!kinds || kinds.includes(kindOf(f))))
+      .map(f => ({ path: f, name: path.basename(f), url: pathToFileURL(f).href, kind: kindOf(f) }));
   });
+  // Voiceover takes: written under userData/editor-recordings/<project>/ (never the Library or the app folder).
+  ipcMain.handle('editor:saveRecording', (e, data, projectId) => saveRecording(data, projectId).catch(err => ({ ok: false, error: err.message })));
   ipcMain.handle('editor:probe', (e, paths) => Promise.all((paths || []).map(probe)));
   ipcMain.handle('editor:waveform', (e, file, buckets) => waveform(file, buckets));
   ipcMain.handle('editor:exportStart', (e, cfg) => exportStart(cfg).catch(err => ({ ok: false, error: err.message })));

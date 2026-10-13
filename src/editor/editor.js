@@ -135,6 +135,9 @@ async function edAddItem(bi, where) {
       } else if (where.ghost) {
         const tr = edGhostTrack(clip.kind, where.ghost);
         clip.track = tr.id; clip.start = Math.max(0, start);
+      } else if (where.overlay && visual) {
+        edPlace(clip, null, start);   // picture-in-picture: a free overlay track at the playhead
+        if (edMainClips().length) { clip.tf.x = 0.22; clip.tf.y = 0.2; clip.tf.s = 0.4; }
       } else if (where.trackId && edTrackById(where.trackId)?.kind === 'main' && visual) {
         clip.track = mainId; clip.start = Math.max(0, start - clip.dur / 2); // insert where the cursor is
       } else edPlace(clip, where.trackId || (visual ? mainId : null), start);
@@ -151,6 +154,8 @@ function edTLFollowClip(c) {
   const sc = edTLScroll();
   const x = ED_HEAD_W + c.start * ED.pps;
   if (x < sc.scrollLeft + ED_HEAD_W || x > sc.scrollLeft + sc.clientWidth - 80) sc.scrollLeft = Math.max(0, x - ED_HEAD_W - 60);
+  // Bring its track into view too (audio tracks sit at the bottom of a tall timeline).
+  requestAnimationFrame(() => { const el = $(`#edTLInner .edClip[data-id="${c.id}"]`); if (el) el.scrollIntoView({ block: 'nearest', inline: 'nearest' }); });
 }
 
 async function edImportFiles() {
@@ -228,6 +233,8 @@ function edResume() {
   edPlay(false);
   edResetEngine();
   ED.p = p;
+  if (!p.id) p.id = edId();                       // projects saved before voiceovers existed
+  if (!p.duck) p.duck = { on: false, level: 0.3 };
   Object.assign(ED, { sel: [], selJ: null, t: 0 });
   edResetHistory();
   edBinRender();
@@ -246,6 +253,7 @@ function edResetEngine() {
 
 function closeEditor() {
   if (ED.exporting) { toast('Finish or cancel the export first'); return; }
+  if (ED.rec) { toast('Stop the recording first'); return; }
   edSaveNow();
   edPlay(false);
   edResetEngine();
@@ -290,11 +298,12 @@ function edDisposeEntry(e) {
   try { e.gain && e.gain.disconnect(); } catch { /* gone */ }
 }
 function edAudioGain(c, t) {
-  const tr = edTrackOf(c);
-  if (!tr || tr.muted) return 0;
+  const tg = edTrackGain(edTrackOf(c));
+  if (tg <= 0) return 0;
   const lt = t - c.start;
   if (lt < 0 || lt > c.dur) return 0;
-  let g = c.vol;
+  let g = c.vol * tg * edDuckFactor(c, t, edVoiceSpans());
+  if (ED.rec) g *= ED.rec.duck;   // project sound is muted or lowered while a voiceover take is being recorded
   if (c.fadeIn > 0) g *= Math.min(1, lt / c.fadeIn);
   if (c.fadeOut > 0) g *= Math.min(1, (c.dur - lt) / c.fadeOut);
   return g;
@@ -437,8 +446,9 @@ function edFrame(ts) {
     EDP.last = ts;
     ED.t += dt;
     const end = edDur();
-    if (ED.t >= end) { ED.t = end; edPlay(false); }
+    if (ED.t >= end && !ED.rec) { ED.t = end; edPlay(false); }   // a recording keeps rolling past the last clip
     else { edSyncPreview(ED.t, true); edTLFollow(false); }
+    if (ED.rec) edRecTick();
     edUpdateTime();
     EDP.dirty = true;
     if (ts - EDP.uiT > 120) { EDP.uiT = ts; edInspSync(); edUpdateAngles(false); }
@@ -518,7 +528,7 @@ function edTrimToPlayhead(side) {
     for (const c of cs) {
       if (side === 'in') {
         const d = t - c.start;
-        if (c.kind !== 'image' && c.kind !== 'text') c.srcIn += d * c.speed;
+        if (c.kind === 'video' || c.kind === 'audio') c.srcIn += d * c.speed;
         for (const p of ED_PROPS) for (const f of (c.kf[p] || [])) f.t -= d;
         c.dur -= d;
         if (!edIsMainClip(c)) c.start = t;
@@ -616,6 +626,11 @@ window.editorKeys = (e) => {
     return true;
   }
   if (ED.exporting) { e.preventDefault(); return true; }
+  if (ED.rec) {   // recording a voiceover: Space or Esc ends the take, nothing else is allowed
+    if (k === ' ' || k === 'Escape') edRecStop();
+    e.preventDefault();
+    return true;
+  }
   const typing = (/^(INPUT|TEXTAREA|SELECT)$/.test(tag) && e.target.type !== 'range' && e.target.type !== 'checkbox' && e.target.type !== 'color');
   if (typing) {
     if (k === 'Escape' || (k === 'Enter' && tag !== 'TEXTAREA')) e.target.blur();

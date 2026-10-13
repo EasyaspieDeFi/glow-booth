@@ -1,12 +1,12 @@
 // Timeline UI: ruler, track lanes, clips, drag / trim / scrub, zoom, snapping line, drop from the bin.
 // Everything is rebuilt from the project by edTLRender(); live drags only touch the dragged elements.
 
-const ED_HEAD_W = 96;
-const ED_ROW_H = { main: 62, overlay: 48, text: 32, audio: 46, ghost: 22 };
+const ED_HEAD_W = 124;
+const ED_ROW_H = { main: 62, overlay: 48, text: 32, audio: 58, ghost: 22 };
 const EDTL = { drag: null, thumbs: new Map(), waves: new Map() };
 
 const edTLScroll = () => $('#edTLScroll');
-const edTLWidth = () => ED_HEAD_W + Math.max(edDur() * ED.pps + 420, edTLScroll().clientWidth);
+const edTLWidth = () => ED_HEAD_W + Math.max(Math.max(edDur(), ED.rec ? ED.t : 0) * ED.pps + 420, edTLScroll().clientWidth);
 // Timeline seconds under a mouse event.
 function edTLTime(ev) {
   const r = $('#edRulerBody').getBoundingClientRect();
@@ -157,11 +157,21 @@ function edTLRender() {
     const label = edTrackLabel(tr);
     const showAudio = tr.kind !== 'text';
     const showEye = tr.kind !== 'audio';
-    html += `<div class="edRow ${tr.kind}" data-track="${tr.id}"><div class="edHead" title="${label} track">
-      <span class="edTN">${label}</span>
+    const showOrder = tr.kind === 'overlay' || tr.kind === 'text';
+    const full = tr.kind === 'overlay' ? ' wide' : '';
+    html += `<div class="edRow ${tr.kind}" data-track="${tr.id}"><div class="edHead ${tr.kind}" title="${label} track">
+      <span class="edTN${full}">${label}</span>
+      ${showOrder ? `<button class="edTB" data-act="up" ${edCanMoveTrack(tr.id, -1) ? '' : 'disabled'} title="Move layer up (draw on top of the others)">▲</button><button class="edTB" data-act="down" ${edCanMoveTrack(tr.id, 1) ? '' : 'disabled'} title="Move layer down (draw behind the others)">▼</button>` : ''}
       ${showEye ? `<button class="edTB ${tr.hidden ? 'off' : ''}" data-act="hide" title="Show / hide track">${tr.hidden ? '◌' : '◉'}</button>` : ''}
       ${showAudio ? `<button class="edTB ${tr.muted ? 'off' : ''}" data-act="mute" title="Mute / unmute track audio">${tr.muted ? '🔇' : '🔊'}</button>` : ''}
+      ${tr.kind === 'audio' ? `<button class="edTB edSolo ${tr.solo ? 'on' : ''}" data-act="solo" title="Solo: hear only this track">S</button>
+        <input type="range" class="edTVol" min="0" max="200" step="1" value="${Math.round((tr.vol == null ? 1 : tr.vol) * 100)}" title="Track volume ${Math.round((tr.vol == null ? 1 : tr.vol) * 100)}%">` : ''}
       </div><div class="edLane" style="height:${ED_ROW_H[tr.kind]}px;width:${W - ED_HEAD_W}px"></div></div>`;
+  }
+  if (ED.rec && ED.rec.phase === 'rec') {
+    // The take being recorded: a red clip that grows with the playhead (not part of the project until it is saved).
+    html += `<div class="edRow audio recRow"><div class="edHead audio"><span class="edTN">● Recording</span></div><div class="edLane" style="height:${ED_ROW_H.audio}px;width:${W - ED_HEAD_W}px">
+      <div id="edRecClip" class="edClip k-rec" style="left:${ED.rec.start * ED.pps}px;width:${Math.max(3, (ED.t - ED.rec.start) * ED.pps)}px"><span class="edLbl">● REC</span></div></div></div>`;
   }
   html += `<div class="edRow ghost" data-ghost="bottom"><div class="edHead"></div><div class="edLane" style="height:${ED_ROW_H.ghost}px;width:${W - ED_HEAD_W}px"><span class="edGhostHint">Drop audio here to add a new track</span></div></div>`;
   html += `<div id="edPlayhead"><div class="edPHHead"></div></div><div id="edSnapLine" class="hidden"></div>`;
@@ -187,11 +197,26 @@ function edClipEl(c, tr) {
   el.style.left = (c.start * ED.pps) + 'px';
   el.style.width = Math.max(3, c.dur * ED.pps) + 'px';
   if (edHasMulti(c)) el.style.setProperty('--ac', ED_ANGLE_COLORS[c.angle % ED_ANGLE_COLORS.length]);
-  const name = c.kind === 'text' ? (c.text || 'Text').replace(/\s+/g, ' ') : edHasMulti(c) ? `Cam ${edCamNo(m.name)} · ${edStem(edBaseName(m.name))}` : edStem(m ? m.name : '');
+  const name = c.kind === 'text' ? (c.text || 'Text').replace(/\s+/g, ' ') : edIsLayer(c) ? edLayerName(c) : edHasMulti(c) ? `Cam ${edCamNo(m.name)} · ${edStem(edBaseName(m.name))}` : edStem(m ? m.name : '');
   const kfs = edKfTimes(c).map(t => `<s class="edKf" style="left:${t * ED.pps}px"></s>`).join('');
-  el.innerHTML = `<div class="edBody"></div><span class="edLbl">${c.kind === 'text' ? 'T ' : c.kind === 'audio' ? '♪ ' : ''}${esc(name)} <em>${edFmtShort(c.dur)}</em>${c.speed !== 1 ? `<u>${+c.speed.toFixed(2)}x</u>` : ''}</span>${kfs}<i class="edTrim l" data-side="l"></i><i class="edTrim r" data-side="r"></i>`;
+  el.innerHTML = `<div class="edBody"></div><span class="edLbl">${c.kind === 'text' ? 'T ' : c.kind === 'audio' ? (c.voice ? '🎙 ' : '♪ ') : ''}${esc(name)} <em>${edFmtShort(c.dur)}</em>${c.speed !== 1 ? `<u>${+c.speed.toFixed(2)}x</u>` : ''}</span>${kfs}<i class="edTrim l" data-side="l"></i><i class="edTrim r" data-side="r"></i>`;
   edPaintClip(el, c);
+  if (edIsLayer(c)) edPaintLayer(el.querySelector('.edBody'), c);
   return el;
+}
+function edLayerName(c) {
+  if (c.kind === 'sticker') return c.emoji || 'Sticker';
+  if (c.kind === 'color') return c.grad ? 'Gradient' : 'Colour';
+  if (c.kind === 'blur') return { blur: 'Blur', mosaic: 'Pixelate', black: 'Censor bar' }[c.mode] || 'Blur';
+  return { rect: 'Rectangle', round: 'Rounded box', circle: 'Circle', line: 'Line', arrow: 'Arrow' }[c.shape] || 'Shape';
+}
+// Little swatch for the layer clips (they have no thumbnails): the colours the layer paints with.
+function edPaintLayer(body, c) {
+  if (!body) return;
+  if (c.kind === 'blur') body.style.background = 'repeating-linear-gradient(45deg,#4a5a7a 0 6px,#6b7ea3 6px 12px)';
+  else if (c.kind === 'color') body.style.background = c.grad ? `linear-gradient(90deg, ${c.c1}, ${c.c2})` : c.c1;
+  else if (c.kind === 'shape') body.style.background = c.shape === 'line' || c.shape === 'arrow' ? c.stroke.color : c.fill.on ? c.fill.color : c.stroke.color;
+  body.style.opacity = '.75';
 }
 function edJuncEl(c, prev) {
   const b = document.createElement('button');
@@ -351,7 +376,7 @@ function edStartTrim(ev, el, side) {
   const o = { start: c.start, dur: c.dur, srcIn: c.srcIn };
   const x0 = ev.clientX;
   const isMain = edIsMainClip(c);
-  const free = c.kind === 'image' || c.kind === 'text';
+  const free = c.kind !== 'video' && c.kind !== 'audio';
   const others = edTrackClips(c.track).filter(x => x !== c);
   const prevEnd = others.filter(x => x.start < o.start).reduce((m, x) => Math.max(m, edEnd(x)), 0);
   const nextStart = others.filter(x => x.start >= o.start + o.dur - 1e-6).reduce((m, x) => Math.min(m, x.start), Infinity);
@@ -432,11 +457,33 @@ function edTLInit() {
   });
   inner.addEventListener('click', (ev) => {
     const b = ev.target.closest('.edTB');
-    if (!b) return;
+    if (!b || b.disabled) return;
     const tr = edTrackById(b.closest('.edRow').dataset.track);
     if (!tr) return;
-    edDo(() => { if (b.dataset.act === 'mute') tr.muted = !tr.muted; else tr.hidden = !tr.hidden; });
+    const act = b.dataset.act;
+    edDo(() => {
+      if (act === 'mute') tr.muted = !tr.muted;
+      else if (act === 'solo') tr.solo = !tr.solo;
+      else if (act === 'up') edMoveTrack(tr.id, -1);
+      else if (act === 'down') edMoveTrack(tr.id, 1);
+      else tr.hidden = !tr.hidden;
+    });
     edSyncAudioNow();
+  });
+  // Per-track volume slider in the audio track headers: live while dragging, one undo step on release.
+  inner.addEventListener('input', (ev) => {
+    const r = ev.target.closest('.edTVol');
+    if (!r) return;
+    const tr = edTrackById(r.closest('.edRow').dataset.track);
+    if (!tr) return;
+    tr.vol = +r.value / 100;
+    r.title = 'Track volume ' + r.value + '%';
+    edSyncAudioNow();
+  });
+  inner.addEventListener('change', (ev) => {
+    if (!ev.target.closest('.edTVol')) return;
+    edCommitNow();
+    edInspRender();
   });
   edTLScroll().addEventListener('wheel', (ev) => {
     if (ev.ctrlKey) {

@@ -75,7 +75,8 @@ function edTile(bi) {
   const tile = edH('div', { class: 'edTile', draggable: true, title: bi.name + '\nDrag to the timeline, or press + to add' },
     thumb,
     edH('div', { class: 'edTileName' }, bi.name.replace(/\.\w+$/, '')),
-    edH('button', { class: 'edTileAdd', title: 'Add to timeline', onclick: (e) => { e.stopPropagation(); edAddItem(bi, { append: true }); } }, '+'));
+    edH('button', { class: 'edTileAdd', title: 'Add to timeline', onclick: (e) => { e.stopPropagation(); edAddItem(bi, { append: true }); } }, '+'),
+    bi.kind === 'audio' ? null : edH('button', { class: 'edTileAdd edTileOv', title: 'Add as an overlay layer (picture-in-picture) at the playhead', onclick: (e) => { e.stopPropagation(); edAddItem(bi, { overlay: true }); } }, '▣'));
   tile.ondragstart = (e) => {
     ED.dragItem = bi;
     e.dataTransfer.effectAllowed = 'copy';
@@ -159,7 +160,7 @@ function edColor(value, onSet) {
 function edTransformSection(c) {
   const kfs = ED_PROPS.some(p => edHasKf(c, p));
   return edSection('Transform',
-    c.kind !== 'text' ? edH('div', { class: 'edF' }, edH('label', null, 'Frame'),
+    edHasPicture(c) ? edH('div', { class: 'edF' }, edH('label', null, 'Frame'),
       edSeg([['fill', 'Fill', 'Cover the whole frame'], ['fit', 'Fit', 'Show the whole picture']], c.fit, (v) => edDo(() => { c.fit = v; }))) : null,
     edPropRow(c, 'x', 'Position X', { min: -100, max: 100, step: 0.5, mul: 100, dec: 1 }),
     edPropRow(c, 'y', 'Position Y', { min: -100, max: 100, step: 0.5, mul: 100, dec: 1 }),
@@ -167,7 +168,7 @@ function edTransformSection(c) {
     edPropRow(c, 'r', 'Rotation', { min: -180, max: 180, step: 1 }),
     edPropRow(c, 'o', 'Opacity %', { min: 0, max: 100, step: 1, mul: 100 }),
     edH('div', { class: 'edF' },
-      edH('button', { onclick: () => edDo(() => { c.tf = edDefaultTf(); if (c.kind === 'text') c.tf.y = 0.3; if (c.track && edTrackOf(c).kind === 'overlay') c.tf.s = 0.5; c.kf = {}; }) }, 'Reset'),
+      edH('button', { onclick: () => edDo(() => { c.tf = edDefaultTf(); if (c.kind === 'text') c.tf.y = 0.3; if (edHasPicture(c) && edTrackOf(c).kind === 'overlay') c.tf.s = 0.5; c.kf = {}; }) }, 'Reset'),
       kfs ? edSeg([[true, 'Ease', 'Smooth in and out between keyframes'], [false, 'Linear', 'Constant speed between keyframes']], c.ease, (v) => edDo(() => { c.ease = v; })) : null),
     kfs ? edH('p', { class: 'hint' }, 'Keyframes: move the playhead, change a value, and it is saved as a keyframe. Click the diamond to remove one.')
       : edH('p', { class: 'hint' }, 'Tip: click a diamond to start animating a property over time.'));
@@ -179,14 +180,41 @@ function edSpeedSection(c) {
     edH('div', { class: 'edF' }, [0.25, 0.5, 1, 1.5, 2, 3].map(v =>
       edH('button', { class: 'edChip' + (c.speed === v ? ' on' : ''), onclick: () => edDo(() => edSetSpeed(c, v)) }, v + 'x'))));
 }
+// Volume / mute / solo of the audio track a clip sits on (the same controls as in the track header).
+function edTrackAudioSection(c) {
+  const tr = edTrackOf(c);
+  return edSection('Track: ' + edTrackLabel(tr),
+    edSlider('Track volume %', { min: 0, max: 200, step: 1, get: () => (tr.vol == null ? 1 : tr.vol) * 100, set: (v) => { tr.vol = v / 100; } }),
+    edH('div', { class: 'edF' }, edToggle('Mute track', tr.muted, (v) => { tr.muted = v; }), edToggle('Solo', tr.solo, (v) => { tr.solo = v; })));
+}
+// Lowers music wherever a voiceover plays (project-wide).
+function edDuckSection() {
+  const d = ED.p.duck || (ED.p.duck = { on: false, level: 0.3 });
+  return edSection('Voice and music',
+    edH('div', { class: 'edF' }, edToggle('Duck music under voiceover', d.on, (v) => { d.on = v; })),
+    d.on ? edSlider('Music level %', { min: 0, max: 100, step: 1, get: () => d.level * 100, set: (v) => { d.level = v / 100; } }) : null,
+    edH('p', { class: 'hint' }, 'Music clips dip to this level while a voiceover take is playing and come back after it.'));
+}
+// Music / voiceover specific tools: where in the file it starts, fit to the picture, loop.
+function edAudioTools(c) {
+  const m = edMediaOf(c);
+  const maxStart = Math.max(0, ((m && m.duration) || 0) - c.dur * c.speed);
+  return edSection(c.voice ? 'Voiceover' : 'Music',
+    maxStart > 0.05 ? edSlider('Start in file (s)', { min: 0, max: +maxStart.toFixed(1), step: 0.1, dec: 1, get: () => c.srcIn, set: (v) => { c.srcIn = Math.min(v, maxStart); } }) : null,
+    c.voice ? null : edH('div', { class: 'edF' },
+      edH('button', { title: 'End the song where the picture ends', onclick: () => { let ok = false; edDo(() => { ok = edFitMusic(c, false); }); if (!ok) toast('The song is already shorter than the video: use Loop to fill'); } }, 'Fit to video'),
+      edH('button', { title: 'Repeat the song until the picture is covered', onclick: () => { let ok = false; edDo(() => { ok = edFitMusic(c, true); }); if (!ok) toast('Add video or photos first'); } }, '⟳ Loop to fill')),
+    edH('p', { class: 'hint' }, 'Drag the clip edges on the timeline to trim.'));
+}
 function edAudioSection(c, withSpeed) {
   const mutedNow = c.vol <= 0;
-  return edSection('Audio',
+  return [c.kind === 'audio' ? edAudioTools(c) : null, edSection('Audio',
     edSlider('Volume %', { min: 0, max: 200, step: 1, get: () => c.vol * 100, set: (v) => { c.vol = v / 100; }, live: false }),
     edH('div', { class: 'edF' }, edH('button', { onclick: () => edDo(() => { if (mutedNow) c.vol = c.volPrev || 1; else { c.volPrev = c.vol; c.vol = 0; } }) }, mutedNow ? 'Unmute clip' : 'Mute clip')),
     edSlider('Fade in (s)', { min: 0, max: Math.min(8, +c.dur.toFixed(1)), step: 0.1, dec: 1, get: () => c.fadeIn, set: (v) => { c.fadeIn = v; } }),
     edSlider('Fade out (s)', { min: 0, max: Math.min(8, +c.dur.toFixed(1)), step: 0.1, dec: 1, get: () => c.fadeOut, set: (v) => { c.fadeOut = v; } }),
-    withSpeed ? edSpeedSection(c) : null);
+    withSpeed ? edSpeedSection(c) : null),
+    c.kind === 'audio' ? edTrackAudioSection(c) : null, c.kind === 'audio' ? edDuckSection() : null];
 }
 function edDurationRow(c) {
   return edSlider('Duration (s)', { min: ED_MIN, max: 60, step: 0.1, dec: 1, get: () => c.dur, set: (v) => { c.dur = Math.max(ED_MIN, v); } });
@@ -226,18 +254,91 @@ function edTextPane(c) {
       edH('div', { class: 'edF' }, edToggle('Background box', c.bg.on, (v) => { c.bg.on = v; }), edColor(c.bg.color, (v) => { c.bg.color = v; })),
       c.bg.on ? edSlider('Box opacity %', { min: 0, max: 100, step: 1, get: () => c.bg.a * 100, set: (v) => { c.bg.a = v / 100; } }) : null),
     edTransformSection(c),
+    edLayerOrderSection(c),
     edSection('Timing', edDurationRow(c)),
   ];
 }
+// Blend mode and stacking order. Layers on higher tracks are drawn on top.
+function edLayerOrderSection(c) {
+  const tr = edTrackOf(c);
+  return edSection('Layer',
+    edH('div', { class: 'edF' }, edH('label', null, 'Blend'),
+      edSeg(ED_BLENDS, c.blend || 'normal', (v) => edDo(() => { if (v === 'normal') delete c.blend; else c.blend = v; }))),
+    edH('div', { class: 'edF' }, edH('label', null, 'Order'),
+      edH('button', { disabled: !edCanMoveTrack(tr.id, -1), title: 'Draw this layer on top of the one above', onclick: () => edDo(() => edMoveTrack(tr.id, -1)) }, '▲ Move up'),
+      edH('button', { disabled: !edCanMoveTrack(tr.id, 1), title: 'Draw this layer behind the one below', onclick: () => edDo(() => edMoveTrack(tr.id, 1)) }, '▼ Move down')),
+    edH('p', { class: 'hint' }, 'Layers higher on the timeline sit on top of the ones below. Multiply darkens, Screen lightens, Overlay adds contrast.'));
+}
+
+function edStickerSection(c) {
+  const inp = edH('input', { type: 'text', class: 'edEmoji', value: c.emoji, maxlength: 12, title: 'Type or paste any emoji' });
+  inp.oninput = () => edLive(() => { c.emoji = inp.value || '⭐'; });
+  inp.onchange = () => edCommitNow();
+  return edSection('Sticker',
+    edH('div', { class: 'edF' }, edH('label', null, 'Emoji'), inp,
+      edH('button', { onclick: () => edPickEmoji((e) => edDo(() => { c.emoji = e; })) }, 'Pick…')),
+    edSlider('Size %', { min: 3, max: 120, step: 1, get: () => c.size * 100, set: (v) => { c.size = v / 100; } }));
+}
+function edShapeSection(c) {
+  const thin = c.shape === 'line' || c.shape === 'arrow';
+  const kinds = [['rect', '▭', 'Rectangle'], ['round', '▢', 'Rounded rectangle'], ['circle', '◯', 'Circle'], ['line', '╱', 'Line'], ['arrow', '➔', 'Arrow']];
+  return edSection('Shape',
+    edH('div', { class: 'edF' }, edH('label', null, 'Type'), edSeg(kinds, c.shape, (v) => edDo(() => {
+      const wasThin = thin, nowThin = v === 'line' || v === 'arrow';
+      c.shape = v;
+      if (wasThin !== nowThin) { c.fill.on = !nowThin; c.stroke.on = nowThin; c.h = nowThin ? 0.1 : 0.3; c.w = nowThin ? 0.6 : 0.5; }
+      if (v === 'circle') c.h = c.w;
+    }))),
+    edSlider(thin ? 'Length %' : 'Width %', { min: 2, max: 200, step: 1, get: () => c.w * 100, set: (v) => { c.w = v / 100; } }),
+    thin ? null : edSlider('Height %', { min: 2, max: 200, step: 1, get: () => c.h * 100, set: (v) => { c.h = v / 100; } }),
+    c.shape === 'round' ? edSlider('Corners %', { min: 0, max: 50, step: 1, get: () => c.radius * 100, set: (v) => { c.radius = v / 100; } }) : null,
+    thin ? null : edH('div', { class: 'edF' }, edToggle('Fill', c.fill.on, (v) => { c.fill.on = v; }), edColor(c.fill.color, (v) => { c.fill.color = v; })),
+    thin ? edH('div', { class: 'edF' }, edH('label', null, 'Colour'), edColor(c.stroke.color, (v) => { c.stroke.color = v; }))
+      : edH('div', { class: 'edF' }, edToggle('Outline', c.stroke.on, (v) => { c.stroke.on = v; }), edColor(c.stroke.color, (v) => { c.stroke.color = v; })),
+    c.stroke.on || thin ? edSlider(thin ? 'Thickness' : 'Outline width', { min: 0.2, max: 8, step: 0.1, dec: 1, get: () => c.stroke.w * 100, set: (v) => { c.stroke.w = v / 100; } }) : null);
+}
+function edBlurSection(c) {
+  return edSection('Blur / censor',
+    edH('div', { class: 'edF' }, edH('label', null, 'Effect'), edSeg([['blur', 'Blur'], ['mosaic', 'Pixelate'], ['black', 'Black']], c.mode, (v) => edDo(() => { c.mode = v; }))),
+    c.mode === 'black' ? null : edSlider('Strength %', { min: 1, max: 100, step: 1, get: () => c.str * 100, set: (v) => { c.str = v / 100; } }),
+    edH('div', { class: 'edF' }, edToggle('Whole frame', c.whole, (v) => { c.whole = v; })),
+    c.whole ? null : edH('div', { class: 'edF' }, edH('label', null, 'Shape'), edSeg([['rect', 'Box'], ['ellipse', 'Ellipse']], c.bshape, (v) => edDo(() => { c.bshape = v; }))),
+    c.whole ? null : edSlider('Soft edge %', { min: 0, max: 100, step: 1, get: () => c.feather * 100, set: (v) => { c.feather = v / 100; } }),
+    c.whole ? null : edSlider('Width %', { min: 2, max: 200, step: 1, get: () => c.w * 100, set: (v) => { c.w = v / 100; } }),
+    c.whole ? null : edSlider('Height %', { min: 2, max: 200, step: 1, get: () => c.h * 100, set: (v) => { c.h = v / 100; } }),
+    edH('p', { class: 'hint' }, 'Drag it over what you want hidden. To follow a moving subject, add keyframes (diamonds) for position and scale at different times.'));
+}
+function edColorSection(c) {
+  return edSection(c.grad ? 'Gradient' : 'Colour',
+    edH('div', { class: 'edF' }, edH('label', null, 'Style'), edSeg([[false, 'Solid'], [true, 'Gradient']], !!c.grad, (v) => edDo(() => { c.grad = v; }))),
+    edH('div', { class: 'edF' }, edH('label', null, c.grad ? 'From' : 'Colour'), edColor(c.c1, (v) => { c.c1 = v; }),
+      c.grad ? edH('label', { class: 'edTo' }, 'To') : null, c.grad ? edColor(c.c2, (v) => { c.c2 = v; }) : null),
+    c.grad ? edSlider('Direction', { min: 0, max: 360, step: 1, get: () => c.ang, set: (v) => { c.ang = v; } }) : null,
+    edSlider('Width %', { min: 5, max: 300, step: 1, get: () => c.w * 100, set: (v) => { c.w = v / 100; } }),
+    edSlider('Height %', { min: 5, max: 300, step: 1, get: () => c.h * 100, set: (v) => { c.h = v / 100; } }),
+    edH('div', { class: 'edF' }, edH('button', { onclick: () => edDo(() => { c.w = 1; c.h = 1; c.tf.x = 0; c.tf.y = 0; c.tf.s = 1; c.tf.r = 0; c.kf = {}; }) }, 'Full frame')));
+}
+function edLayerPane(c) {
+  const head = c.kind === 'sticker' ? edStickerSection(c) : c.kind === 'shape' ? edShapeSection(c) : c.kind === 'blur' ? edBlurSection(c) : edColorSection(c);
+  return [head, edTransformSection(c), edLayerOrderSection(c), edSection('Timing', edDurationRow(c))];
+}
+
 function edAnimPane(c) {
+  const isText = c.kind === 'text';
+  c.animIn = c.animIn || { type: 'none', dur: 0.5 };
+  c.animOut = c.animOut || { type: 'none', dur: 0.5 };
+  const anims = isText ? ED_TEXT_ANIMS : ED_LAYER_ANIMS;
   const block = (title, key) => {
     const a = c[key];
     return edSection(title,
-      edH('div', { class: 'edAnims' }, ED_TEXT_ANIMS.map(t => edH('button', { class: 'edChip' + (a.type === t.id ? ' on' : ''), onclick: () => edDo(() => { a.type = t.id; if (t.id !== 'none' && !(a.dur > 0)) a.dur = 0.5; }) }, t.name))),
+      edH('div', { class: 'edAnims' }, anims.map(t => edH('button', { class: 'edChip' + (a.type === t.id ? ' on' : ''), onclick: () => edDo(() => { a.type = t.id; if (t.id !== 'none' && !(a.dur > 0)) a.dur = 0.5; }) }, t.name))),
       a.type !== 'none' ? edSlider('Duration (s)', { min: 0.1, max: Math.min(3, +c.dur.toFixed(1)), step: 0.1, dec: 1, get: () => a.dur, set: (v) => { a.dur = v; } }) : null);
   };
   return [block('Animation in', 'animIn'), block('Animation out', 'animOut'),
-    edH('p', { class: 'hint' }, 'Slide the playhead through the start or end of the text to preview the animation.')];
+    edIsLayer(c) ? edSection('Fade',
+      edSlider('Fade in (s)', { min: 0, max: Math.min(5, +c.dur.toFixed(1)), step: 0.1, dec: 1, get: () => c.vFadeIn, set: (v) => { c.vFadeIn = v; } }),
+      edSlider('Fade out (s)', { min: 0, max: Math.min(5, +c.dur.toFixed(1)), step: 0.1, dec: 1, get: () => c.vFadeOut, set: (v) => { c.vFadeOut = v; } })) : null,
+    edH('p', { class: 'hint' }, 'Slide the playhead through the start or end of the layer to preview the animation.')];
 }
 
 function edTransitionPane(c) {
@@ -277,11 +378,14 @@ function edInspRender() {
   } else if (sel.length === 1) {
     const c = sel[0];
     if (c.kind === 'text') { tabs = [['text', 'Text'], ['anim', 'Animation']]; panes.text = () => edTextPane(c); panes.anim = () => edAnimPane(c); }
-    else if (c.kind === 'audio') { tabs = [['audio', 'Audio']]; panes.audio = () => edAudioSection(c, true); }
+    else if (c.kind === 'audio') { tabs = [['audio', c.voice ? 'Voiceover' : 'Music']]; panes.audio = () => edAudioSection(c, true); }
+    else if (edIsLayer(c)) { tabs = [['layer', 'Layer'], ['anim', 'Animation']]; panes.layer = () => edLayerPane(c); panes.anim = () => edAnimPane(c); }
     else {
+      const ov = edTrackOf(c).kind === 'overlay';
       tabs = [['video', 'Video'], ['filter', 'Filter']];
       if (c.kind === 'video') tabs.push(['audio', 'Audio']);
-      panes.video = () => [edHasMulti(c) ? edAnglesBar(c) : null, edTransformSection(c),
+      if (ov) { tabs.push(['anim', 'Animation']); panes.anim = () => edAnimPane(c); }
+      panes.video = () => [edHasMulti(c) ? edAnglesBar(c) : null, edTransformSection(c), ov ? edLayerOrderSection(c) : null,
         c.kind === 'video' ? edSpeedSection(c) : edSection('Timing', edDurationRow(c)),
         edSection('Fade',
           edSlider('Fade in (s)', { min: 0, max: Math.min(5, +c.dur.toFixed(1)), step: 0.1, dec: 1, get: () => c.vFadeIn, set: (v) => { c.vFadeIn = v; } }),
@@ -310,11 +414,13 @@ function edProjectPane() {
   const rows = [['Space', 'Play / pause'], ['S or Ctrl+B', 'Split at playhead'], ['Delete', 'Delete (ripple on main)'], ['Ctrl+D', 'Duplicate'],
     ['Ctrl+C / V', 'Copy / paste at playhead'], ['Ctrl+Z / Ctrl+Y', 'Undo / redo'], ['← →', 'Step a frame (Shift: 1 s)'], ['Home / End', 'Start / end'],
     ['J K L', 'Back / pause / play'], ['I / O', 'Trim start / end to playhead'], ['N', 'Snapping on / off'], ['T', 'Add text'],
-    ['1 – 6', 'Cut to camera angle'], ['Ctrl + wheel', 'Zoom timeline'], ['Shift+Z', 'Fit timeline']];
+    ['1 – 6', 'Cut to camera angle'], ['Ctrl + wheel', 'Zoom timeline'], ['Shift+Z', 'Fit timeline'],
+    ['Space / Esc', 'Stop a voiceover recording']];
   return [
     edSection('Project',
       edH('div', { class: 'edF' }, edH('label', null, 'Name'), edH('input', { type: 'text', value: ED.p.name, onchange: (e) => edDo(() => { ED.p.name = e.target.value.trim() || 'My edit'; }) })),
       edH('p', { class: 'hint' }, `Frame: ${ED.p.aspect === 'native' ? 'Original' : ED.p.aspect}. Length ${edFmt(edDur())}. Select a clip to edit it here.`)),
+    edDuckSection(),
     edSection('Shortcuts', edH('table', { class: 'edKeys' }, rows.map(r => edH('tr', null, edH('td', null, edH('kbd', null, r[0])), edH('td', null, r[1]))))),
   ];
 }
@@ -326,13 +432,18 @@ function edInspSync() { for (const f of EDI.live) f(); }
 const EDX = { short: 1080, fps: 30, quality: 'high', cancel: false, running: false };
 
 function edModal(html, cls) {
+  if (ED.modalClose) { const f = ED.modalClose; ED.modalClose = null; f(); }   // a panel being replaced lets go of what it holds
   const m = $('#edModal');
   m.className = cls || '';
   m.innerHTML = `<div class="card">${html}</div>`;
   m.classList.remove('hidden');
   return m.querySelector('.card');
 }
-function edCloseModal() { if (!EDX.running) $('#edModal').classList.add('hidden'); }
+function edCloseModal() {
+  if (EDX.running) return;
+  $('#edModal').classList.add('hidden');
+  if (ED.modalClose) { const f = ED.modalClose; ED.modalClose = null; f(); }   // e.g. the voiceover panel releases the microphone
+}
 
 function edOpenExport() {
   if (!ED.p || !ED.p.clips.length) { toast('Add something to the timeline first'); return; }

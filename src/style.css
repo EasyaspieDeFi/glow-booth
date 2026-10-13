@@ -345,8 +345,14 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4
 #edTLScroll { position: absolute; inset: 0; overflow: auto; user-select: none; }
 #edTLInner { position: relative; min-height: 100%; }
 .edRow { display: flex; }
-.edHead { position: sticky; left: 0; z-index: 6; flex: 0 0 96px; width: 96px; background: #19161e; border-right: 1px solid var(--edLine); border-bottom: 1px solid var(--edLine); display: flex; align-items: center; gap: 2px; padding: 0 4px 0 8px; color: var(--dim); font-size: 11.5px; }
-.edTN { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edHead { position: sticky; left: 0; z-index: 6; flex: 0 0 124px; width: 124px; background: #19161e; border-right: 1px solid var(--edLine); border-bottom: 1px solid var(--edLine); display: flex; align-items: center; gap: 2px; padding: 0 4px 0 8px; color: var(--dim); font-size: 11.5px; }
+.edTN { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edHead.overlay, .edHead.audio { flex-wrap: wrap; align-content: center; row-gap: 2px; }
+.edTN.wide { flex: 1 0 100%; }
+.edTB:disabled { opacity: .25; }
+.edTB.edSolo { font-size: 11px; font-weight: 700; }
+.edTB.edSolo.on { background: #f3d04f; color: #1a1500; border-color: #f3d04f; opacity: 1; }
+.edTVol { flex: 1 0 100%; height: 12px; margin: 0; accent-color: #7be38f; }
 .edTB { width: 22px; height: 22px; padding: 0; font-size: 12px; background: transparent; border-color: transparent; line-height: 1; }
 .edTB.off { opacity: .45; }
 .edTB:hover { background: var(--panel2); }
@@ -372,6 +378,13 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4
 .edClip.k-image { background-color: #4d4658; }
 .edClip.k-audio { background-color: #1f5a3f; border-color: #2d7a57; }
 .edClip.k-text { background-color: #8a6d12; border-color: #f3d04f; }
+.edClip.k-sticker { background-color: #6b4a86; border-color: #c38fff; }
+.edClip.k-shape { background-color: #2f6f78; border-color: #5be3ff; }
+.edClip.k-blur { background-color: #4a5a7a; border-color: #9fb4e0; }
+.edAddGrid .wideBtn { grid-column: 1 / -1; }
+.edClip.k-color { background-color: #7a3c58; border-color: #ff8fb8; }
+.edClip.k-rec { background-color: #c0262d; border-color: #ff6b73; cursor: default; box-shadow: 0 0 10px rgba(255,60,70,.5); }
+.edRow.recRow .edTN { color: #ff6b73; font-weight: 600; }
 .edClip.multi { border-top: 3px solid var(--ac); border-bottom: 3px solid var(--ac); }
 .edLbl { position: absolute; left: 6px; top: 2px; right: 8px; font-size: 11px; font-weight: 600; color: #fff; text-shadow: 0 1px 3px #000, 0 0 2px #000; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .edLbl em { font-style: normal; font-weight: 400; opacity: .85; margin-left: 4px; }
@@ -399,9 +412,41 @@ kbd { background: var(--panel2); border: 1px solid var(--line); border-radius: 4
 #edModal.hidden { display: none; }
 #edModal .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 24px; width: min(480px, 92vw); }
 #edModal h3 { margin: 0 0 12px; }
+#edModal.wide .card { width: min(720px, 94vw); max-height: 84vh; overflow-y: auto; }
+#edModal h5 { margin: 12px 0 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; color: var(--dim); display: flex; justify-content: space-between; }
+#edModal .edTiles { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.edEmojiGrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 6px; }
+.edEmojiB { font-size: 28px; line-height: 1; padding: 6px 0; font-family: "Segoe UI Emoji", "Apple Color Emoji", "Noto Color Emoji", sans-serif; }
+.edEmojiB:hover { border-color: var(--accent); transform: scale(1.08); }
+input.edEmoji { width: 70px; font-size: 20px; text-align: center; font-family: "Segoe UI Emoji", "Apple Color Emoji", sans-serif; }
+label.edTo { flex: 0 0 auto !important; }
 .edExRow { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
 .edExRow > label { flex: 0 0 90px; color: var(--dim); }
 .edExFoot { justify-content: flex-end; margin-top: 16px; }
+.edLvl { flex: 1; height: 12px; border-radius: 6px; background: #0e0c11; border: 1px solid var(--line); overflow: hidden; }
+.edLvl i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #7be38f, #ffd25b 75%, #ff5a5f); transition: width .05s linear; }
+.edLvl i.hot { filter: brightness(1.3); }
+#edAddBox h5 { margin-top: 14px; }
+#edAddBox h5 span { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.edAddGrid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-bottom: 6px; }
+.edF > label.edChk { flex: 0 0 auto; }
+.edAddGrid button, .edShapeRow button { padding: 6px 2px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.edShapeRow { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; margin-bottom: 6px; }
+.edShapeRow button { font-size: 18px; line-height: 1.1; padding: 4px 0; }
+button.rec:hover, #edVoBtn:hover, #edVoBtn2:hover { border-color: #ff5a5f; color: #ff8a8f; }
+.edTileOv { right: auto; left: 5px; background: #fff; border-color: #fff; font-size: 13px; }
+#edCount { position: absolute; inset: 0; display: grid; place-items: center; font-size: 140px; font-weight: 700; color: #fff; text-shadow: 0 4px 30px rgba(0,0,0,.8); background: rgba(11,10,13,.5); pointer-events: none; z-index: 5; }
+#edCount.hidden, #edRecBar.hidden { display: none; }
+#edCount.pop { animation: edCountPop .9s ease-out; }
+@keyframes edCountPop { from { transform: scale(1.5); opacity: 0; } 25% { opacity: 1; } to { transform: scale(1); } }
+#edRecBar { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px; background: rgba(20,17,24,.92); border: 1px solid #c0262d; border-radius: 22px; padding: 6px 8px 6px 14px; z-index: 5; box-shadow: 0 4px 20px rgba(0,0,0,.6); }
+#edRecBar .edLvl { width: 140px; flex: none; }
+#edRecBar b { font-variant-numeric: tabular-nums; min-width: 52px; }
+.edRecDot { width: 12px; height: 12px; border-radius: 50%; background: #ff3b44; animation: edRecBlink 1s infinite; }
+@keyframes edRecBlink { 50% { opacity: .25; } }
+#editor.recording #edBody, #editor.recording #edTLTools, #editor.recording #edTop, #editor.recording #edTL { pointer-events: none; }
+#editor.recording #edRecBar, #editor.recording #edRecStop { pointer-events: auto; }
+#editor.recording #edStage { z-index: 10; position: relative; }
 .edExMeter { height: 10px; border-radius: 5px; }
 .edExMeter i { background: linear-gradient(90deg, var(--accent), var(--accent2)); }
 .edExStat { display: flex; gap: 12px; align-items: baseline; margin: 6px 0; }

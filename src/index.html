@@ -319,6 +319,32 @@
           <button id="edImport" class="accent" title="Import photos, videos or music from your computer">+ Import…</button>
           <button id="edAddTextBtn" title="Add a text clip at the playhead (T)">T Text</button>
         </div>
+        <div id="edAddBox">
+          <h5>Add layers <span>at the playhead</span></h5>
+          <div class="edAddGrid">
+            <button id="edAddMedia" title="Pick a photo or video file and put it on top of the picture (picture-in-picture)">🖼 Photo / video</button>
+            <button id="edAddLib" title="Pick a photo or video from your Library as an overlay layer">🗂 Library</button>
+            <button id="edAddSticker" title="Emoji stickers, or a sticker from an image file">😀 Stickers</button>
+            <button id="edAddImgSticker" title="A PNG with transparency (or any picture) as a sticker">🏷 Sticker file</button>
+          </div>
+          <div class="edShapeRow" title="Shapes with fill, outline and opacity">
+            <button class="edShapeB" data-shape="rect" title="Rectangle">▭</button>
+            <button class="edShapeB" data-shape="round" title="Rounded rectangle">▢</button>
+            <button class="edShapeB" data-shape="circle" title="Circle">◯</button>
+            <button class="edShapeB" data-shape="line" title="Line">╱</button>
+            <button class="edShapeB" data-shape="arrow" title="Arrow">➔</button>
+          </div>
+          <div class="edAddGrid">
+            <button id="edAddColor" title="A solid colour layer or background">■ Colour</button>
+            <button id="edAddGrad" title="A two-colour gradient layer or background">🌈 Gradient</button>
+            <button id="edAddBlur" class="wideBtn" title="Blur, pixelate or black out part of the picture (or all of it)">▒ Blur / censor</button>
+          </div>
+          <h5>Soundtrack</h5>
+          <div class="edAddGrid">
+            <button id="edMusicBtn" title="Pick a song or sound bite and put it on an audio track at the playhead">♪ Music</button>
+            <button id="edVoBtn" class="rec" title="Record your voice with a microphone while the edit plays">🎙 Voiceover</button>
+          </div>
+        </div>
         <button id="edResume" class="wide hidden" title="Re-open the last project you worked on">↺ Resume last edit</button>
         <div id="edBinList"></div>
       </aside>
@@ -334,6 +360,9 @@
             <button id="edResume2" class="hidden">↺ Resume last edit</button>
           </div>
           <div id="edLoading" class="hidden">Loading clips…</div>
+          <div id="edCount" class="hidden"></div>
+          <div id="edRecBar" class="hidden"><span class="edRecDot"></span><b id="edRecTime">0:00.0</b><span>REC</span>
+            <div class="edLvl"><i class="edLvlBar"></i></div><button id="edRecStop" class="accent" title="Stop recording (Space or Esc)">■ Stop</button></div>
         </div>
         <div id="edPrevBar">
           <button id="edPlay" class="edIcon" title="Play / pause (Space)">▶</button>
@@ -359,6 +388,8 @@
       <button id="edSplit" title="Split at playhead (S or Ctrl+B)">✂ Split</button>
       <button id="edDel" title="Delete (Delete)">🗑 Delete</button>
       <button id="edDup" title="Duplicate (Ctrl+D)">⧉ Duplicate</button>
+      <button id="edMusicBtn2" title="Add a song at the playhead">♪ Music</button>
+      <button id="edVoBtn2" class="rec" title="Record a voiceover">🎙 Voiceover</button>
       <button id="edSnap" class="on" title="Snapping to the playhead and clip edges (N)">🧲 Snap</button>
       <span class="edSp"></span>
       <button id="edZoomOut" class="edIcon" title="Zoom out (-)">−</button>
@@ -436,6 +467,8 @@
   <script src="editor/timeline.js"></script>
   <script src="editor/panels.js"></script>
   <script src="editor/editor.js"></script>
+  <script src="editor/layers.js"></script>
+  <script src="editor/audio.js"></script>
   <script src="share.js"></script>
 </body>
 </html>
