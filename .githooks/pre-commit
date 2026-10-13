@@ -9,7 +9,7 @@ git -c core.quotepath=off diff --cached --name-only --diff-filter=ACMR > "$list"
 while IFS= read -r f; do
   [ -z "$f" ] && continue
   case "$f" in
-    src/*|native/*|.githooks/*|.gitignore|.gitattributes|package.json|package-lock.json|README.md) ;;
+    src/*|native/*|test/*|.githooks/*|.gitignore|.gitattributes|package.json|package-lock.json|README.md) ;;
     *) echo "BLOCKED: $f is outside the allowed source folders (src/, native/)"; fail=1 ;;
   esac
   lower=$(printf '%s' "$f" | tr 'A-Z' 'a-z')

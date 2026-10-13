@@ -55,5 +55,17 @@ contextBridge.exposeInMainWorld('booth', {
   editorExportFrame: (data) => ipcRenderer.invoke('editor:exportFrame', data),
   editorExportFinish: () => ipcRenderer.invoke('editor:exportFinish'),
   editorExportCancel: () => ipcRenderer.invoke('editor:exportCancel'),
+  // Sharing (src/share-main.js)
+  shareLanStart: (files) => ipcRenderer.invoke('share:lanStart', files),
+  shareLanStop: () => ipcRenderer.invoke('share:lanStop'),
+  shareMakeCopy: (file, preset, watermark, pos) => ipcRenderer.invoke('share:makeCopy', file, preset, watermark, pos),
+  shareCopyImage: (file) => ipcRenderer.invoke('share:copyImage', file),
+  shareDrag: (files) => ipcRenderer.send('share:drag', files),
+  shareAccounts: () => ipcRenderer.invoke('share:accounts'),
+  shareConnect: (platform, form) => ipcRenderer.invoke('share:connect', platform, form),
+  shareDisconnect: (platform) => ipcRenderer.invoke('share:disconnect', platform),
+  sharePost: (platform, files, caption, opts) => ipcRenderer.invoke('share:post', platform, files, caption, opts),
+  shareOpenLink: (url) => ipcRenderer.invoke('share:openLink', url),
+  onShareProgress: (cb) => ipcRenderer.on('share:progress', (e, d) => cb(d)),
   onShortcut: (cb) => ipcRenderer.on('shortcut', (e, action) => cb(action)),
 });

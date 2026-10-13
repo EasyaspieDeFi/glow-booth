@@ -7,6 +7,7 @@ const streaming = require('./stream-main');
 const importer = require('./import-main');
 const gopro = require('./gopro-main');
 const editor = require('./editor-main');
+const sharing = require('./share-main');
 
 // Keep rendering and encoding at full speed while a game or another window covers the app.
 app.commandLine.appendSwitch('disable-renderer-backgrounding');
@@ -60,6 +61,7 @@ app.whenReady().then(() => {
   importer.setup(() => win);
   gopro.setup(() => win);
   editor.setup(() => win);
+  sharing.setup(() => win);
   // Bluetooth pairing prompts (GoPro): the user started the pairing, so confirm it.
   session.defaultSession.setBluetoothPairingHandler((details, cb) => {
     cb({ confirmed: details.pairingKind !== 'providePin' });

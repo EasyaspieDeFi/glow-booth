@@ -530,6 +530,7 @@ window.addEventListener('keydown', (e) => {
     toast(`${prettyKey(k)} now does "${ACTIONS.find(x => x[0] === state.assigning)?.[1] || 'that'}"`);
     return;
   }
+  if (window.shareKeys && window.shareKeys(e)) return;
   if (window.editorKeys && window.editorKeys(e)) return;
   if (window.libraryKeys && window.libraryKeys(e)) return;
   if (e.target.tagName === 'INPUT' && e.target.type !== 'range' && e.target.type !== 'checkbox') return;
