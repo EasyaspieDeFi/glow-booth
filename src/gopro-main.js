@@ -1,6 +1,6 @@
 // GoPro HERO7 Black / MAX over the camera's own WiFi network (legacy GoPro HTTP API at 10.5.5.9):
 // join the network, shutter, mode, live preview (UDP MPEG-TS -> JPEG frames), and downloads.
-const { app, ipcMain } = require('electron');
+const { app, ipcMain, safeStorage } = require('electron');
 const { spawn, execFile } = require('child_process');
 const dgram = require('dgram');
 const http = require('http');
@@ -95,6 +95,22 @@ const xmlEscape = (s) => s.replace(/[<>&'"]/g, c => ({ '<': '&lt;', '>': '&gt;',
 
 function setup(getWin) {
   const send = (ch, data) => { const w = getWin(); w && w.webContents.send(ch, data); };
+
+  // The camera's WiFi password, encrypted with the Windows user's key (like the stream keys).
+  const passFile = () => path.join(app.getPath('userData'), 'gopro-wifi.json');
+  ipcMain.handle('gopro:getPass', () => {
+    try {
+      const v = JSON.parse(fs.readFileSync(passFile(), 'utf8'));
+      return v.enc ? safeStorage.decryptString(Buffer.from(v.data, 'base64')) : (v.data || '');
+    } catch { return ''; }
+  });
+  ipcMain.handle('gopro:setPass', (e, pass) => {
+    if (!pass) { try { fs.unlinkSync(passFile()); } catch { /* none */ } return; }
+    const v = safeStorage.isEncryptionAvailable()
+      ? { enc: true, data: safeStorage.encryptString(pass).toString('base64') }
+      : { enc: false, data: pass };
+    fs.writeFileSync(passFile(), JSON.stringify(v));
+  });
 
   ipcMain.handle('gopro:winScan', (e, seconds) => winPair('scan', '', seconds));
   // While Windows pairs, the Web Bluetooth chooser (opened at the same time, inside the click) waits

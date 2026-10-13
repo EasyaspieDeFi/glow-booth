@@ -166,7 +166,7 @@ async function wifiConnect(ssidArg, passArg) {
   gp.wifi = true;
   gp.model = r.model;
   state.settings.goproSsid = ssid;
-  if (pass) state.settings.goproPass = pass; // the camera's own WiFi password, shown on its screen
+  if (pass) window.booth.goproSetPass(pass); // the camera's own WiFi password, kept encrypted outside settings
   saveSoon();
   gpStatus(`Connected to ${r.model}.`);
   renderGp();
@@ -285,7 +285,13 @@ async function goproUse(on) {
     $('#goproUse').checked = !state.settings.goproOff;
     $('#goproBtn').disabled = !!state.settings.goproOff;
     $('#gpSync').checked = !!state.settings.goproSync;
-    if (state.settings.goproPass) $('#gpPass').value = state.settings.goproPass;
+    // Older versions kept the password in plain settings; move it into the encrypted store.
+    if (state.settings.goproPass) {
+      window.booth.goproSetPass(state.settings.goproPass);
+      delete state.settings.goproPass;
+      saveSoon();
+    }
+    window.booth.goproGetPass().then(p => { if (p && !$('#gpPass').value) $('#gpPass').value = p; });
   }, 200);
   const open = () => { $('#goproModal').classList.remove('hidden'); renderGp(); if (!gp.wifi) wifiNetworks(); };
   $('#goproBtn').onclick = open;

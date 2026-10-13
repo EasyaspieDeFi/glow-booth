@@ -31,6 +31,8 @@ contextBridge.exposeInMainWorld('booth', {
   importRun: (src, items, folder) => ipcRenderer.invoke('import:run', src, items, folder),
   importCancel: () => ipcRenderer.invoke('import:cancel'),
   onImportProgress: (cb) => ipcRenderer.on('import:progress', (e, p) => cb(p)),
+  goproGetPass: () => ipcRenderer.invoke('gopro:getPass'),
+  goproSetPass: (p) => ipcRenderer.invoke('gopro:setPass', p),
   goproWinScan: (seconds) => ipcRenderer.invoke('gopro:winScan', seconds),
   goproWinPair: (name, seconds) => ipcRenderer.invoke('gopro:winPair', name, seconds),
   goproWinRepair: (name, seconds) => ipcRenderer.invoke('gopro:winRepair', name, seconds),
